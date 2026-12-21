@@ -1,16 +1,29 @@
-# steamy_draw
+# Steamy Draw (بخار روی عکس)
 
-Steamy Draw
+Put steam on a photo, draw on it with your finger, and watch the water run down.
 
-## Getting Started
+## Run it
 
-This project is a starting point for a Flutter application.
+Needs Flutter 3.47 or newer.
 
-A few resources to get you started if this is your first Flutter project:
+```sh
+flutter run                # phone
+flutter run -d chrome      # web
+flutter test
+```
 
-- [Lab: Write your first Flutter app](https://flutter.dev/docs/get-started/codelab)
-- [Cookbook: Useful Flutter samples](https://flutter.dev/docs/cookbook)
+## How it is laid out
 
-For help getting started with Flutter, view our
-[online documentation](https://flutter.dev/docs), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+- `lib/editor/engine`: the glass. `GlassController` holds the state,
+  `GlassRenderer` paints it for both the screen and the saved picture. Geometry
+  is in photo pixels everywhere.
+- `lib/editor/widgets`: the canvas and its controls.
+- `lib/data`: built-in pictures and steam looks, from `statics/app_data.json`.
+  The file ships inside the app, and new entries on the `master` branch reach
+  installed apps without a release.
+
+## Release signing
+
+Create `android/key.properties` (never committed) with `keyAlias`,
+`keyPassword`, `storeFile` and `storePassword`. Without it, release builds are
+signed with debug keys and cannot update the store app.

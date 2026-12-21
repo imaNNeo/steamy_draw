@@ -1,20 +1,26 @@
-import 'package:cached_network_image/cached_network_image.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:steamy_draw/data/entity/app_data_entity.dart';
 import 'package:steamy_draw/resources.dart';
+import 'package:steamy_draw/utils/images.dart';
 
 class BgChooserDialog extends StatefulWidget {
   final List<Background> backgrounds;
 
-  const BgChooserDialog({Key? key, required this.backgrounds})
-      : super(key: key);
+  const BgChooserDialog({super.key, required this.backgrounds});
 
   @override
-  _BgChooserDialogState createState() => _BgChooserDialogState();
+  State<BgChooserDialog> createState() => _BgChooserDialogState();
 }
 
 class _BgChooserDialogState extends State<BgChooserDialog> {
   int currentIndex = 0;
+  final PageController _pages = PageController(viewportFraction: 0.3);
+
+  @override
+  void dispose() {
+    _pages.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -35,12 +41,13 @@ class _BgChooserDialogState extends State<BgChooserDialog> {
             children: [
               AspectRatio(
                 aspectRatio: 1.777,
-                child: CachedNetworkImage(
-                  imageUrl: widget.backgrounds[currentIndex].image,
-                  placeholder: (context, url) =>
-                      Container(color: AppColors.loadImagePlaceHolder),
-                  errorWidget: (context, url, error) =>
-                      Container(color: AppColors.loadImagePlaceHolder),
+                child: Image(
+                  image: imageProviderFor(
+                    widget.backgrounds[currentIndex].image,
+                  ),
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) =>
+                      const ColoredBox(color: AppColors.loadImagePlaceHolder),
                 ),
               ),
               const SizedBox(height: 42),
@@ -48,7 +55,7 @@ class _BgChooserDialogState extends State<BgChooserDialog> {
                 height: thumbSize,
                 child: PageView.builder(
                   itemCount: widget.backgrounds.length,
-                  controller: PageController(viewportFraction: 0.3),
+                  controller: _pages,
                   onPageChanged: (int index) =>
                       setState(() => currentIndex = index),
                   itemBuilder: (_, i) {
@@ -58,16 +65,12 @@ class _BgChooserDialogState extends State<BgChooserDialog> {
                         opacity: i == currentIndex ? 1 : 0.5,
                         child: SizedBox(
                           width: thumbSize,
-                          child: CachedNetworkImage(
-                            imageUrl: widget.backgrounds[i].thumbnail,
-                            placeholder: (context, url) => Container(
-                              decoration: const BoxDecoration(
-                                color: AppColors.loadImagePlaceHolder,
-                                shape: BoxShape.circle,
-                              ),
+                          child: Image(
+                            image: imageProviderFor(
+                              widget.backgrounds[i].thumbnail,
                             ),
-                            errorWidget: (context, url, error) => Container(
-                              decoration: const BoxDecoration(
+                            errorBuilder: (_, _, _) => const DecoratedBox(
+                              decoration: BoxDecoration(
                                 color: AppColors.loadImagePlaceHolder,
                                 shape: BoxShape.circle,
                               ),
@@ -83,12 +86,10 @@ class _BgChooserDialogState extends State<BgChooserDialog> {
               FloatingActionButton(
                 backgroundColor: AppColors.primary,
                 onPressed: () {
-                  Navigator.of(context).pop(
-                    widget.backgrounds[currentIndex]
-                  );
+                  Navigator.of(context).pop(widget.backgrounds[currentIndex]);
                 },
                 child: const Text(
-                  'شروع',
+                  AppTexts.start,
                   style: TextStyle(color: AppColors.onPrimary),
                 ),
               ),

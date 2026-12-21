@@ -1,27 +1,21 @@
-import 'dart:async';
-import 'dart:typed_data';
-import 'dart:ui';
-
-import 'package:cached_network_image/cached_network_image.dart';
-import 'package:flutter/material.dart';
-import 'package:steamy_draw/data/entity/app_data_entity.dart';
-import 'package:steamy_draw/data/repository/app_repository.dart';
-import 'package:steamy_draw/extensions/future_extensions.dart';
-import 'package:steamy_draw/presentation/models/selected_steam.dart';
-import 'package:steamy_draw/presentation/pages/bg_chooser/bg_chooser_dialog.dart';
-import 'package:steamy_draw/presentation/pages/steam/steam_page.dart';
-import 'package:steamy_draw/presentation/pages/steam_chooser/steam_chooser_dialog.dart';
-import 'package:steamy_draw/presentation/pages/widget/main_button.dart';
-import 'package:steamy_draw/resources.dart';
 import 'dart:ui' as ui;
 
-import 'package:steamy_draw/utils/utils.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:steamy_draw/data/entity/app_data_entity.dart';
+import 'package:steamy_draw/data/repository/app_repository.dart';
+import 'package:steamy_draw/editor/editor_page.dart';
+import 'package:steamy_draw/editor/engine/photo_loader.dart';
+import 'package:steamy_draw/presentation/pages/bg_chooser/bg_chooser_dialog.dart';
+import 'package:steamy_draw/presentation/pages/widget/main_button.dart';
+import 'package:steamy_draw/resources.dart';
+import 'package:steamy_draw/utils/images.dart';
 
 class HomePage extends StatefulWidget {
-  const HomePage({Key? key}) : super(key: key);
+  const HomePage({super.key});
 
   @override
-  _HomePageState createState() => _HomePageState();
+  State<HomePage> createState() => _HomePageState();
 }
 
 class _HomePageState extends State<HomePage>
@@ -29,54 +23,36 @@ class _HomePageState extends State<HomePage>
   late AnimationController pageStartController;
   late Animation<Offset> firstButtonAnim;
   late Animation<Offset> secondButtonAnim;
-  late Animation<Offset> headerAnim;
 
   @override
   void initState() {
-    AppRepository().getAppData();
-    pageStartController =
-        AnimationController(vsync: this, duration: const Duration(seconds: 2));
-    firstButtonAnim = Tween<Offset>(
-      begin: const Offset(1.5, 0.0),
-      end: Offset.zero,
-    ).animate(
-      CurvedAnimation(
-        parent: pageStartController,
-        curve: const Interval(
-          0.1,
-          0.3,
-          curve: Curves.ease,
-        ),
-      ),
-    );
-    secondButtonAnim = Tween<Offset>(
-      begin: const Offset(-1.5, 0.0),
-      end: Offset.zero,
-    ).animate(
-      CurvedAnimation(
-        parent: pageStartController,
-        curve: const Interval(
-          0.2,
-          0.4,
-          curve: Curves.ease,
-        ),
-      ),
-    );
-    headerAnim = Tween<Offset>(
-      begin: const Offset(0.0, -1.5),
-      end: Offset.zero,
-    ).animate(
-      CurvedAnimation(
-        parent: pageStartController,
-        curve: const Interval(
-          0.4,
-          0.7,
-          curve: Curves.ease,
-        ),
-      ),
-    );
-    pageStartController.forward();
     super.initState();
+    AppRepository().refreshInBackground();
+    pageStartController = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 2),
+    );
+    firstButtonAnim =
+        Tween<Offset>(begin: const Offset(1.5, 0.0), end: Offset.zero).animate(
+          CurvedAnimation(
+            parent: pageStartController,
+            curve: const Interval(0.1, 0.3, curve: Curves.ease),
+          ),
+        );
+    secondButtonAnim =
+        Tween<Offset>(begin: const Offset(-1.5, 0.0), end: Offset.zero).animate(
+          CurvedAnimation(
+            parent: pageStartController,
+            curve: const Interval(0.2, 0.4, curve: Curves.ease),
+          ),
+        );
+    pageStartController.forward();
+  }
+
+  @override
+  void dispose() {
+    pageStartController.dispose();
+    super.dispose();
   }
 
   @override
@@ -85,11 +61,9 @@ class _HomePageState extends State<HomePage>
       body: Stack(
         fit: StackFit.expand,
         children: [
-          Image.asset(
-            "assets/images/home_background.jpg",
-            fit: BoxFit.cover,
-          ),
+          Image.asset("assets/images/home_background.jpg", fit: BoxFit.cover),
           Align(
+            alignment: const Alignment(0.0, 0.4),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: Column(
@@ -98,159 +72,100 @@ class _HomePageState extends State<HomePage>
                   SlideTransition(
                     position: firstButtonAnim,
                     child: MainButton(
-                      text: 'شروع با تصاویر برنامه',
+                      text: AppTexts.startWithAppImages,
                       icon: Icons.collections,
-                      onTap: () async {
-                        final background = await _showChooseBgDialog(context);
-                        if (background == null) {
-                          return;
-                        }
-                        final backgroundImage =
-                            await Utils.getCachedImage(background.image)
-                                .getOrNull();
-                        if (backgroundImage == null) {
-                          return;
-                        }
-                        final steamToOpacity = await _showChooseSteamDialog(
-                            context, backgroundImage);
-                        if (steamToOpacity == null) {
-                          return;
-                        }
-                        final steamImage = await Utils.getCachedImage(steamToOpacity.key.landscape);
-                        Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (context) {
-                              return SteamPage(
-                                image: backgroundImage,
-                                steam: SelectedSteamImage(
-                                    steamImage,
-                                    steamToOpacity.value,
-                                ),
-                              );
-                            },
-                          ),
-                        );
-                      },
+                      onTap: _startWithAppImage,
                     ),
                   ),
-                  const SizedBox(
-                    height: 16,
-                  ),
+                  const SizedBox(height: 16),
                   SlideTransition(
                     position: secondButtonAnim,
-                    child: const MainButton(
-                      text: 'شروع با گالری یا دوربین',
+                    child: MainButton(
+                      text: AppTexts.startWithOwnPhoto,
                       icon: Icons.camera,
                       iconOnRight: false,
+                      onTap: _startWithOwnPhoto,
                     ),
-                  )
+                  ),
                 ],
               ),
             ),
-            alignment: const Alignment(0.0, 0.4),
           ),
-          Align(
-            alignment: Alignment.topCenter,
-            child: SlideTransition(
-              position: headerAnim,
-              child: SizedBox(
-                height: 40,
-                child: ColoredBox(
-                  color: Colors.black38,
-                  child: Row(
-                    children: [
-                      Material(
-                        color: Colors.transparent,
-                        child: InkWell(
-                          onTap: () {},
-                          child: SizedBox(
-                            width: 48,
-                            height: 40,
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              mainAxisSize: MainAxisSize.max,
-                              children: const [
-                                Icon(
-                                  Icons.star,
-                                  size: 20,
-                                  color: AppColors.secondary,
-                                ),
-                                Text(
-                                  'امتیاز',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: AppColors.secondary,
-                                  ),
-                                )
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          )
         ],
       ),
     );
   }
 
-  Future<Background?> _showChooseBgDialog(BuildContext context) async {
-    try {
-      final appData = await AppRepository().getAppData();
-      final result = await showGeneralDialog<void>(
-        context: context,
-        barrierDismissible: true,
-        barrierLabel: 'close',
-        pageBuilder:
-            (BuildContext context, Animation<double> a1, Animation<double> a2) {
-          return Container();
-        },
-        transitionBuilder: (ctx, a1, a2, child) {
-          var curve = Curves.easeInOut.transform(a1.value);
-          return Transform.scale(
-            scale: curve,
-            child: BgChooserDialog(backgrounds: appData.defaultBackgrounds),
-          );
-        },
-        transitionDuration: const Duration(milliseconds: 300),
-      );
-      return result as Background;
-    } catch (e) {
-      return null;
-    }
+  Future<void> _startWithAppImage() async {
+    final appData = await AppRepository().getAppData();
+    if (!mounted) return;
+    final background = await _showChooseBgDialog(appData.defaultBackgrounds);
+    if (background == null) return;
+    await _openEditor(() => loadUiImage(background.image));
   }
 
-  Future<MapEntry<Steam, double>?> _showChooseSteamDialog(
-      BuildContext context, ui.Image background) async {
-    try {
-      final appData = await AppRepository().getAppData();
-      final result = await showGeneralDialog<void>(
-        context: context,
-        barrierDismissible: true,
-        barrierLabel: 'close',
-        pageBuilder:
-            (BuildContext context, Animation<double> a1, Animation<double> a2) {
-          return Container();
-        },
-        transitionBuilder: (ctx, a1, a2, child) {
-          var curve = Curves.easeInOut.transform(a1.value);
-          return Transform.scale(
-            scale: curve,
-            child: SteamChooserDialog(
-              background: background,
-              steams: appData.steams,
+  Future<void> _startWithOwnPhoto() async {
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_library),
+              title: const Text(AppTexts.gallery),
+              onTap: () => Navigator.of(context).pop(ImageSource.gallery),
             ),
-          );
-        },
-        transitionDuration: const Duration(milliseconds: 300),
-      );
-      return result as MapEntry<Steam, double>;
-    } catch (e) {
-      return null;
+            ListTile(
+              leading: const Icon(Icons.photo_camera),
+              title: const Text(AppTexts.camera),
+              onTap: () => Navigator.of(context).pop(ImageSource.camera),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (source == null) return;
+    await _openEditor(() async {
+      final file = await ImagePicker().pickImage(source: source);
+      return file == null ? null : decodePhoto(await file.readAsBytes());
+    });
+  }
+
+  Future<void> _openEditor(Future<ui.Image?> Function() loadPhoto) async {
+    final ui.Image? photo;
+    try {
+      photo = await loadPhoto();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text(AppTexts.imageLoadFailed)));
+      }
+      return;
     }
+    if (photo == null) return;
+    if (!mounted) {
+      photo.dispose();
+      return;
+    }
+    final loaded = photo;
+    await Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => EditorPage(photo: loaded)));
+  }
+
+  Future<Background?> _showChooseBgDialog(List<Background> backgrounds) {
+    return showGeneralDialog<Background>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+      transitionDuration: const Duration(milliseconds: 300),
+      pageBuilder: (_, _, _) => BgChooserDialog(backgrounds: backgrounds),
+      transitionBuilder: (_, animation, _, child) => ScaleTransition(
+        scale: CurvedAnimation(parent: animation, curve: Curves.easeInOut),
+        child: child,
+      ),
+    );
   }
 }

@@ -3,46 +3,46 @@
     {
       "slug": "chalous",
       "name": "Chalous",
-      "image": "https://github.com/imaNNeoFighT/steamy_draw/blob/master/statics/images/backgrounds/default_bg_1.jpg?raw=true",
-      "thumbnail": "https://github.com/imaNNeoFighT/steamy_draw/blob/master/statics/images/backgrounds/default_bg_1_thumb.png?raw=true"
+      "image": "statics/images/backgrounds/default_bg_1.jpg",
+      "thumbnail": "statics/images/backgrounds/default_bg_1_thumb.png"
     },
     {
       "slug": "eiffel",
       "name": "Eiffel",
-      "image": "https://github.com/imaNNeoFighT/steamy_draw/blob/master/statics/images/backgrounds/default_bg_2.jpg?raw=true",
-      "thumbnail": "https://github.com/imaNNeoFighT/steamy_draw/blob/master/statics/images/backgrounds/default_bg_2_thumb.png?raw=true"
+      "image": "statics/images/backgrounds/default_bg_2.jpg",
+      "thumbnail": "statics/images/backgrounds/default_bg_2_thumb.png"
     },
     {
       "slug": "invoker",
       "name": "Invoker",
-      "image": "https://github.com/imaNNeoFighT/steamy_draw/blob/master/statics/images/backgrounds/default_bg_3.jpg?raw=true",
-      "thumbnail": "https://github.com/imaNNeoFighT/steamy_draw/blob/master/statics/images/backgrounds/default_bg_3_thumb.png?raw=true"
+      "image": "statics/images/backgrounds/default_bg_3.jpg",
+      "thumbnail": "statics/images/backgrounds/default_bg_3_thumb.png"
     },
     {
       "slug": "beach",
       "name": "Beach",
-      "image": "https://github.com/imaNNeoFighT/steamy_draw/blob/master/statics/images/backgrounds/default_bg_4.jpg?raw=true",
-      "thumbnail": "https://github.com/imaNNeoFighT/steamy_draw/blob/master/statics/images/backgrounds/default_bg_4_thumb.png?raw=true"
+      "image": "statics/images/backgrounds/default_bg_4.jpg",
+      "thumbnail": "statics/images/backgrounds/default_bg_4_thumb.png"
     }
   ],
   "steams": [
     {
       "slug": "steam1",
-      "landscape": "https://github.com/imaNNeoFighT/steamy_draw/blob/master/statics/images/steams/steam1_land.jpg?raw=true",
-      "portrait": "https://github.com/imaNNeoFighT/steamy_draw/blob/master/statics/images/steams/steam1_port.jpg?raw=true",
-      "thumbnail": "https://github.com/imaNNeoFighT/steamy_draw/blob/master/statics/images/steams/steam1_thumb.png?raw=true"
+      "landscape": "statics/images/steams/steam1_land.jpg",
+      "portrait": "statics/images/steams/steam1_port.jpg",
+      "thumbnail": "statics/images/steams/steam1_thumb.png"
     },
     {
       "slug": "steam2",
-      "landscape": "https://github.com/imaNNeoFighT/steamy_draw/blob/master/statics/images/steams/steam2_land.jpg?raw=true",
-      "portrait": "https://github.com/imaNNeoFighT/steamy_draw/blob/master/statics/images/steams/steam2_port.jpg?raw=true",
-      "thumbnail": "https://github.com/imaNNeoFighT/steamy_draw/blob/master/statics/images/steams/steam2_thumb.png?raw=true"
+      "landscape": "statics/images/steams/steam2_land.jpg",
+      "portrait": "statics/images/steams/steam2_port.jpg",
+      "thumbnail": "statics/images/steams/steam2_thumb.png"
     },
     {
       "slug": "steam3",
-      "landscape": "https://github.com/imaNNeoFighT/steamy_draw/blob/master/statics/images/steams/steam3_land.jpg?raw=true",
-      "portrait": "https://github.com/imaNNeoFighT/steamy_draw/blob/master/statics/images/steams/steam3_port.jpg?raw=true",
-      "thumbnail": "https://github.com/imaNNeoFighT/steamy_draw/blob/master/statics/images/steams/steam3_thumb.png?raw=true"
+      "landscape": "statics/images/steams/steam3_land.jpg",
+      "portrait": "statics/images/steams/steam3_port.jpg",
+      "thumbnail": "statics/images/steams/steam3_thumb.png"
     }
   ],
   "config": {

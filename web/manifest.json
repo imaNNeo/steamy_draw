@@ -1,12 +1,12 @@
 {
-    "name": "steamy_draw",
-    "short_name": "steamy_draw",
+    "name": "Steamy Draw",
+    "short_name": "Steamy Draw",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
+    "background_color": "#607d8c",
+    "theme_color": "#607d8c",
     "description": "Steamy Draw",
-    "orientation": "portrait-primary",
+    "orientation": "any",
     "prefer_related_applications": false,
     "icons": [
         {
