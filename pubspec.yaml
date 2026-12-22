@@ -46,7 +46,6 @@ flutter:
     - shaders/glass.frag
 
   assets:
-    - assets/icon/icon.png
     - assets/licenses/
     # Bundled so the app works offline. The same files are served from GitHub.
     - statics/app_data.json

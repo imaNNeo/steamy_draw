@@ -89,13 +89,13 @@ class AppTexts {
       'اگر بیرون بروید، نقاشی روی شیشه از بین می‌رود.';
 }
 
-/// A wet window at night, with the tail-lights of cars behind it.
+/// A wet window at night, with the golden lights of a city behind it.
 class AppColors {
-  static const Color ink = Color(0xFF0B0F14);
-  static const Color panel = Color(0xFF141A21);
-  static const Color raised = Color(0xFF252E38);
-  static const Color quiet = Color(0xFFB4BEC8);
-  static const Color accent = Color(0xFFFF5B3A);
+  static const Color ink = Color(0xFF07131F);
+  static const Color panel = Color(0xFF0E1E2D);
+  static const Color raised = Color(0xFF1C3347);
+  static const Color quiet = Color(0xFFB0C1CF);
+  static const Color accent = Color(0xFFFFB81C);
   static const Color onAccent = ink;
 }
 
