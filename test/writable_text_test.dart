@@ -9,10 +9,14 @@ import 'package:steamy_draw/editor/engine/writable_text.dart';
 import 'helpers.dart';
 
 void main() {
-  void expectText(String typed, String text, {bool isComplete = true}) {
+  void expectText(
+    String typed,
+    String text, {
+    List<String> leftOut = const [],
+  }) {
     final writable = WritableText.of(typed);
     expect(writable.text, text);
-    expect(writable.isComplete, isComplete, reason: typed);
+    expect(writable.leftOut, leftOut, reason: typed);
   }
 
   test('Persian, English and digits stay as typed', () {
@@ -32,9 +36,35 @@ void main() {
   });
 
   test('what no font can write is left out, and that is said', () {
-    expectText('سلام 😍👨‍👩‍👧 خوبی', 'سلام خوبی', isComplete: false);
-    expectText('1️⃣ 愛', '1', isComplete: false);
-    expectText('😍', '', isComplete: false);
+    expectText(
+      'سلام 😍👨‍👩‍👧 خوبی',
+      'سلام خوبی',
+      leftOut: ['😍', '👨‍👩‍👧'],
+    );
+    expectText('1️⃣ 愛', '1', leftOut: ['1️⃣', '愛']);
+    expectText('😍😍', '', leftOut: ['😍']);
+    expectText('Wałęsa', 'Wasa', leftOut: ['ł', 'ę']);
+    expectText('e\u0328', 'e', leftOut: ['e\u0328']);
+  });
+
+  test('Turkish, Azeri and Kurdish letters stay', () {
+    for (final text in [
+      'İstanbul ğüneş ŞARKI ıIĞ Çiçek',
+      'Şəki Əziz Qax',
+      'hêvî jîyan ûÛ Ẍẍ Ḧḧ Řř',
+      'خۆشەویستی ڕێ ڵ ڤ',
+    ]) {
+      expectText(text, text);
+    }
+    expectText('I\u0307g\u0306s\u0327 cafe\u0301', 'İğş café');
+  });
+
+  test('ready-joined Arabic characters become their letters', () {
+    expectText('سﻼم ﻻ ﷲ', 'سلام لا الله');
+    expectText('\uFEB3\uFEFC\uFEE1', 'سلام');
+    expectText('\uFB58\uFB7B\uFB8B\uFB91\uFB95\uFBFF', 'پچژکگی');
+    expectText('\uFE80\uFE8B\uFE8E\uFEF4\uFEFB', 'ءئايلا');
+    expectText('\uFE8F\uFE76\uFE7C', 'ب\u064E\u0651');
   });
 
   test('invisible characters go silently', () {
@@ -49,6 +79,8 @@ void main() {
   test('the first letter decides the direction', () {
     expect(directionOf('12 Love سارا'), TextDirection.ltr);
     expect(directionOf('«سارا» Love'), TextDirection.rtl);
+    expect(directionOf('əziz سارا'), TextDirection.ltr);
+    expect(directionOf('ﻻ Love'), TextDirection.rtl);
     expect(directionOf(''), TextDirection.rtl);
   });
 
@@ -64,7 +96,7 @@ void main() {
                 'a${String.fromCharCode(rune)}')
           rune,
     ];
-    expect(writable, containsAll('پچژگکی۰۹آأئة'.runes));
+    expect(writable, containsAll('پچژگکی۰۹آأئةİıŞşĞğƏəẌḧŘ'.runes));
     for (final path in handwritingFiles.values) {
       final covered = _lettersIn(File(path).readAsBytesSync());
       expect(writable.where((rune) => !covered.contains(rune)), isEmpty);

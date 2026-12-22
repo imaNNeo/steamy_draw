@@ -145,6 +145,30 @@ void main() {
     }
   });
 
+  test('zoomed in, text can not be dragged out of sight', () async {
+    glass
+      ..viewScale = 1.2
+      ..visibleArea = const Rect.fromLTWH(300, 500, 300, 400)
+      ..draftText(await write('سارا'));
+    final photo = Offset.zero & glass.photoSize;
+    for (final angle in [0.0, 0.8]) {
+      for (final far in const [
+        Offset(5000, 0),
+        Offset(-5000, 0),
+        Offset(0, 5000),
+        Offset(-5000, -5000),
+      ]) {
+        final draft = glass.textDraft!;
+        glass.moveText(
+          draft.copyWith(center: draft.center + far, angle: angle),
+        );
+        final TextMark(:center, :bounds) = glass.textDraft!;
+        expect(glass.visibleArea.deflate(19).contains(center), isTrue);
+        expect(photo.intersect(bounds), bounds);
+      }
+    }
+  });
+
   test('long text wraps to a readable size inside the photo', () async {
     for (final text in ['خیلی دوستت دارم ' * 12, 'a' * 200, 'خ' * 200]) {
       glass.draftText(await write(text.trim()));

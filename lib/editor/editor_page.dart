@@ -1,5 +1,6 @@
 import 'dart:ui' as ui;
 
+import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
 import 'package:material_ui/material_ui.dart';
 import 'package:steamy_draw/data/entity/app_data_entity.dart';
 import 'package:steamy_draw/data/repository/app_repository.dart';
@@ -36,8 +37,13 @@ class _EditorPageState extends State<EditorPage> {
   /// Slug of the steam on its way. Until it is there, the old one stays.
   String? _loadingSteam;
 
-  /// What the text sheet opens with.
+  /// What the text sheet opens with: all that was typed and is not yet left on
+  /// the glass.
   Writing _writing = (text: '', font: FingerFont.mikhak);
+
+  /// Whether a text is on its way from the sheet to the glass. A second tap on
+  /// the sheet's button must not reach what is behind it.
+  bool _isWriting = false;
 
   @override
   void initState() {
@@ -89,29 +95,45 @@ class _EditorPageState extends State<EditorPage> {
   }
 
   Future<void> _write() async {
-    if (_glass.textDraft?.shape case final shape?) {
+    if (_glass.textDraft?.shape case final shape?
+        when _writing.text.trim().isEmpty) {
       _writing = (text: shape.text, font: shape.font);
     }
-    final writing = await askWriting(
+    final sheet = askWriting(
       context,
       initial: _writing,
       onChanged: (writing) => _writing = writing,
     );
-    if (writing == null) return;
+    setState(() => _isWriting = true);
+    try {
+      await _draft(await sheet.answer);
+      await sheet.closed;
+      // Tracing the letters holds up taps, which then arrive late.
+      await Future<void>.delayed(kDoubleTapTimeout);
+    } finally {
+      if (mounted) setState(() => _isWriting = false);
+    }
+  }
+
+  Future<void> _draft(Writing? writing) async {
+    if (writing == null || !mounted) return;
     final shape = await TextShape.write(
       writing.text,
       writing.font,
       screen: _glass.visibleArea.size * _glass.viewScale,
     );
-    if (!mounted || shape == null) return;
-    _writing = (text: '', font: writing.font);
-    _glass.draftText(shape);
+    if (mounted && shape != null) _glass.draftText(shape);
+  }
+
+  void _keepText() {
+    if (_glass.textDraft == null) return;
+    _glass.confirmText();
+    _writing = (text: '', font: _writing.font);
   }
 
   void _finish() {
-    _glass
-      ..endStroke()
-      ..confirmText();
+    _glass.endStroke();
+    _keepText();
     final picture = FinishedPicture.of(_glass);
     Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => ResultPage(picture: picture)),
@@ -151,7 +173,7 @@ class _EditorPageState extends State<EditorPage> {
           previews: _previews,
           onSelected: _selectSteam,
         ),
-        EditorToolbar(glass: _glass, onWrite: _write),
+        EditorToolbar(glass: _glass, onWrite: _write, onKeepText: _keepText),
       ],
     );
     final page = Theme(
@@ -203,7 +225,7 @@ class _EditorPageState extends State<EditorPage> {
         },
         child: child!,
       ),
-      child: page,
+      child: AbsorbPointer(absorbing: _isWriting, child: page),
     );
   }
 }

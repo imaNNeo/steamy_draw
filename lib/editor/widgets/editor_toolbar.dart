@@ -5,7 +5,12 @@ import 'package:steamy_draw/resources.dart';
 
 /// Undo, redo, start over, typed text and finger size.
 class EditorToolbar extends StatelessWidget {
-  const EditorToolbar({super.key, required this.glass, required this.onWrite});
+  const EditorToolbar({
+    super.key,
+    required this.glass,
+    required this.onWrite,
+    required this.onKeepText,
+  });
 
   final GlassController glass;
 
@@ -13,19 +18,22 @@ class EditorToolbar extends StatelessWidget {
   /// being placed.
   final VoidCallback onWrite;
 
+  /// Leaves the text that is being placed where it is.
+  final VoidCallback onKeepText;
+
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
         // Side by side, the slider would be too short to set.
-        final stacked = constraints.maxWidth < 320;
+        final stacked = constraints.maxWidth < 360;
         return ListenableBuilder(
           listenable: glass,
           // One height for all, so that the photo above never moves.
           builder: (context, _) => SizedBox(
             height: stacked ? 96 : 48,
             child: glass.textDraft != null
-                ? PlacingBar(glass: glass, onEdit: onWrite)
+                ? PlacingBar(glass: glass, onEdit: onWrite, onKeep: onKeepText)
                 : stacked
                 ? Column(children: [_buttons(), _fingerSize()])
                 : Row(

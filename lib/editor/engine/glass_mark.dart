@@ -130,6 +130,21 @@ class TextMark extends GlassMark {
     angle: angle ?? this.angle,
   );
 
+  /// This text moved so that its middle is in [view], at least [margin] from the
+  /// edge unless the text is smaller than that.
+  TextMark keptIn(Rect view, {required double margin}) {
+    double inside(double at, double from, double to, double length) {
+      final edge = min(min(margin, length / 2), (to - from) / 2);
+      return at.clamp(from + edge, to - edge);
+    }
+
+    final kept = Offset(
+      inside(center.dx, view.left, view.right, bounds.width),
+      inside(center.dy, view.top, view.bottom, bounds.height),
+    );
+    return kept == center ? this : copyWith(center: kept);
+  }
+
   /// This text moved, and if need be made smaller, to be entirely on [photo].
   TextMark keptOn(Size photo) {
     final room = min(photo.width / bounds.width, photo.height / bounds.height);

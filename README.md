@@ -38,13 +38,16 @@ are not photos.
 
 ## Handwriting fonts
 
-Both fonts in `assets/fonts` are under the SIL Open Font License, see
-`assets/licenses`. They are single weights of the variable fonts, cut down with
-`pyftsubset --layout-features='*'` to the characters that all of them have,
-which are the ones listed in `WritableText`:
+Both handwriting fonts in `assets/fonts` are under the SIL Open Font License,
+see `assets/licenses`. They are single weights of variable fonts:
 
-- [Mikhak](https://github.com/aminabedi68/Mikhak): `wght=250 DSTY=2.8 KSHD=100`
-- [Playpen Sans Arabic](https://github.com/google/fonts/tree/main/ofl/playpensansarabic): `wght=100`
+- [Mikhak](https://github.com/aminabedi68/Mikhak)
+- [Playpen Sans Arabic](https://github.com/google/fonts/tree/main/ofl/playpensansarabic)
+
+`tool/make_handwriting_fonts.py` makes them from the originals, cut down to the
+characters listed in `WritableText`. Letters that an original lacks (Turkish
+ğ and ş in Mikhak, Azeri ə and Kurdish ẍ in both) are put together from its own
+parts. To add a letter, change the list and run the script again.
 
 ## Release signing
 

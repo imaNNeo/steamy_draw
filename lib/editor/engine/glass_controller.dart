@@ -136,6 +136,9 @@ class GlassController extends ChangeNotifier {
   /// dripping, and moving it is no undo step.
   TextMark? get textDraft => _textDraft;
 
+  /// How far inside the view the middle of the text stays, in screen pixels.
+  static const _grip = 24.0;
+
   /// Puts [shape] in the middle of what is on screen, at a size to suit, or in
   /// the place of the text that is being placed.
   void draftText(TextShape shape) {
@@ -151,10 +154,14 @@ class GlassController extends ChangeNotifier {
     );
   }
 
-  /// Shows the text being placed as [draft], kept on the photo.
+  /// Shows the text being placed as [draft], kept on the photo and in sight.
   void moveText(TextMark draft) {
     _marks.remove(_textDraft);
-    _marks.add(_textDraft = draft.keptOn(photoSize));
+    _marks.add(
+      _textDraft = draft
+          .keptIn(visibleArea, margin: _grip / viewScale)
+          .keptOn(photoSize),
+    );
     notifyListeners();
   }
 
