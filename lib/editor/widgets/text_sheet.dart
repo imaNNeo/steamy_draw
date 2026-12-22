@@ -72,6 +72,7 @@ class _TextSheetState extends State<TextSheet> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
+              textDirection: TextDirection.ltr,
               children: [
                 Expanded(
                   child: TextField(

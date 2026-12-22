@@ -15,7 +15,6 @@ class AppTexts {
   static const String done = 'ذخیره';
   static const String undo = 'برگرداندن';
   static const String redo = 'انجام دوباره';
-  static const String startOver = 'از نو';
   static const String brushSize = 'اندازه قلم';
   static const String settings = 'تنظیمات';
   static const String hideSettings = 'پنهان کردن تنظیمات';

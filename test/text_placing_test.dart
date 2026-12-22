@@ -2,9 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:steamy_draw/editor/engine/finger_text.dart';
 import 'package:steamy_draw/editor/engine/glass_controller.dart';
-import 'package:steamy_draw/editor/engine/glass_mark.dart';
 import 'package:steamy_draw/editor/widgets/editor_settings.dart';
-import 'package:steamy_draw/editor/widgets/editor_top_bar.dart';
 import 'package:steamy_draw/editor/widgets/glass_canvas.dart';
 import 'package:steamy_draw/editor/widgets/placing_bar.dart';
 import 'package:steamy_draw/editor/widgets/text_sheet.dart';
@@ -213,40 +211,6 @@ void main() {
         }
       }
     }
-  });
-
-  testWidgets('starting over can be taken back', (tester) async {
-    final photo = await tester.runAsync(
-      () => solidImage(400, 300, const Color(0xFFFF0000)),
-    );
-    final glass = GlassController(photo: photo!);
-    addTearDown(glass.dispose);
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: Column(
-            children: [
-              EditorTopBar(glass: glass, onDone: () {}),
-              penSettings(glass),
-            ],
-          ),
-        ),
-      ),
-    );
-    VoidCallback? action(IconData icon) => tester
-        .widget<IconButton>(find.widgetWithIcon(IconButton, icon))
-        .onPressed;
-    glass.addMark(StrokeMark(width: 40, start: const Offset(50, 50)));
-    await tester.pump();
-    await tester.tap(find.byTooltip(AppTexts.startOver));
-    await tester.pump();
-    expect(glass.marks, isEmpty);
-    expect(action(Icons.refresh), isNull);
-    await tester.tap(find.byTooltip(AppTexts.undo));
-    await tester.pump();
-    expect(glass.marks, hasLength(1));
-    expect(action(Icons.undo), isNotNull);
-    expect(action(Icons.redo), isNotNull);
   });
 
   group('placing', () {

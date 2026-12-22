@@ -3,7 +3,7 @@ import 'package:steamy_draw/editor/engine/glass_controller.dart';
 import 'package:steamy_draw/editor/widgets/floating_styles.dart';
 import 'package:steamy_draw/resources.dart';
 
-/// Back, undo, redo, start over and done, floating over the photo.
+/// Back, undo, redo and done, floating over the photo.
 class EditorTopBar extends StatelessWidget {
   const EditorTopBar({super.key, required this.glass, required this.onDone});
 
@@ -24,7 +24,7 @@ class EditorTopBar extends StatelessWidget {
   Widget _bar(bool narrow) {
     final step = IconButton.styleFrom(
       foregroundColor: Colors.white,
-      minimumSize: Size(narrow ? 38 : 48, 48),
+      minimumSize: const Size.square(48),
       padding: EdgeInsets.zero,
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
     );
@@ -51,12 +51,6 @@ class EditorTopBar extends StatelessWidget {
                   style: step,
                   icon: const Icon(Icons.redo),
                   onPressed: glass.canRedo ? glass.redo : null,
-                ),
-                IconButton(
-                  tooltip: AppTexts.startOver,
-                  style: step,
-                  icon: const Icon(Icons.refresh),
-                  onPressed: glass.marks.isNotEmpty ? glass.clear : null,
                 ),
               ],
             ),

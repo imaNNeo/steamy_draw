@@ -220,7 +220,9 @@ class _EditorPageState extends State<EditorPage> {
   void _showMessage(String text) {
     ScaffoldMessenger.of(context)
       ..clearSnackBars()
-      ..showSnackBar(SnackBar(content: Text(text)));
+      ..showSnackBar(
+        SnackBar(content: Text(text, textDirection: TextDirection.rtl)),
+      );
   }
 
   void _toggleSettings() => setState(() => _settingsOpen = !_settingsOpen);
@@ -282,7 +284,12 @@ class _EditorPageState extends State<EditorPage> {
           ),
           child: AbsorbPointer(
             absorbing: _isWriting || _isChangingPhoto,
-            child: page,
+            // Back is at the left and what comes next at the right, although
+            // the texts are Persian.
+            child: Directionality(
+              textDirection: TextDirection.ltr,
+              child: page,
+            ),
           ),
         ),
       ),
@@ -301,16 +308,12 @@ class _EditorPageState extends State<EditorPage> {
   double get _settingsWidth => _isLowAndWide ? 300 : 420;
 
   /// The room that the photo leaves for the settings.
-  EdgeInsetsDirectional _besideSettings() {
-    if (!_isLowAndWide || !_settingsOpen) return EdgeInsetsDirectional.zero;
+  EdgeInsets _besideSettings() {
+    if (!_isLowAndWide || !_settingsOpen) return EdgeInsets.zero;
     final notch = MediaQuery.paddingOf(context);
-    final rtl = Directionality.of(context) == TextDirection.rtl;
-    final (start, end) = rtl
-        ? (notch.right, notch.left)
-        : (notch.left, notch.right);
-    return EdgeInsetsDirectional.only(
-      start: max(_margin, start) + _settingsWidth + _margin,
-      end: end,
+    return EdgeInsets.only(
+      left: max(_margin, notch.left) + _settingsWidth + _margin,
+      right: notch.right,
     );
   }
 

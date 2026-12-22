@@ -74,6 +74,35 @@ void main() {
     await giveUpLoading(tester);
   });
 
+  testWidgets('back, undo, redo and save go from left to right', (
+    tester,
+  ) async {
+    await openEditor(tester);
+    final places = [
+      for (final button in [
+        find.byType(BackButton),
+        find.byTooltip(AppTexts.undo),
+        find.byTooltip(AppTexts.redo),
+        find.text(AppTexts.done),
+      ])
+        tester.getCenter(button).dx,
+    ];
+    expect(places, [...places]..sort());
+    await tester.dragFrom(const Offset(120, 200), const Offset(60, 20));
+    await settle(tester);
+    IconButton button(String name) => tester.widget(
+      find.ancestor(
+        of: find.byTooltip(name),
+        matching: find.byType(IconButton),
+      ),
+    );
+    await tester.tap(find.byTooltip(AppTexts.undo));
+    await tester.pump();
+    expect(button(AppTexts.undo).onPressed, isNull);
+    expect(button(AppTexts.redo).onPressed, isNotNull);
+    await giveUpLoading(tester);
+  });
+
   testWidgets('the settings shrink into their button and grow back', (
     tester,
   ) async {
@@ -84,7 +113,7 @@ void main() {
     expect(find.text(AppTexts.fog), findsNothing);
     final button = tester.getRect(find.byType(SettingsCard));
     expect(button.size, const Size(48, 48));
-    expect(button.bottomRight, card.bottomRight);
+    expect(button.bottomLeft, card.bottomLeft);
     await openSettings(tester);
     expect(tester.getRect(find.byType(SettingsCard)), card);
     await giveUpLoading(tester);
@@ -202,7 +231,7 @@ void main() {
       await openEditor(tester, size: size);
       Rect photo() => tester.getRect(find.byType(GlassCanvas));
       final card = tester.getRect(find.byType(SettingsCard));
-      expect(card.right, lessThanOrEqualTo(size.width - notch));
+      expect(card.left, greaterThanOrEqualTo(notch));
       expect(card.top, greaterThanOrEqualTo(0));
       expect(photo().overlaps(card), isFalse);
       expect(photo().width, greaterThan(100));

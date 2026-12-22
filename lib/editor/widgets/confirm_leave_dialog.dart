@@ -12,21 +12,24 @@ Future<bool> confirmLeave(
     builder: (_) => Theme(
       data: AppThemes.night,
       child: Builder(
-        builder: (context) => AlertDialog(
-          scrollable: true,
-          title: Text(title),
-          titleTextStyle: Theme.of(context).textTheme.titleLarge,
-          content: Text(message),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(true),
-              child: const Text(AppTexts.discard),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: const Text(AppTexts.stay),
-            ),
-          ],
+        builder: (context) => Directionality(
+          textDirection: TextDirection.ltr,
+          child: AlertDialog(
+            scrollable: true,
+            title: Text(title, textDirection: TextDirection.rtl),
+            titleTextStyle: Theme.of(context).textTheme.titleLarge,
+            content: Text(message, textDirection: TextDirection.rtl),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(true),
+                child: const Text(AppTexts.discard),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.of(context).pop(false),
+                child: const Text(AppTexts.stay),
+              ),
+            ],
+          ),
         ),
       ),
     ),

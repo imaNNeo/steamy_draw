@@ -38,6 +38,7 @@ class PlacingBar extends StatelessWidget {
               child: Text(
                 AppTexts.placingHint,
                 textAlign: TextAlign.center,
+                textDirection: TextDirection.rtl,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.labelSmall,

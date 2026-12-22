@@ -59,11 +59,11 @@ void main() {
     await giveUpLoading(tester);
   });
 
-  testWidgets('leaves at once after starting over', (tester) async {
+  testWidgets('leaves at once after undoing all', (tester) async {
     await openEditor(tester);
     await tester.drag(find.byType(GlassCanvas), const Offset(60, 20));
     await settle(tester);
-    await tester.tap(find.byTooltip(AppTexts.startOver));
+    await tester.tap(find.byTooltip(AppTexts.undo));
     await settle(tester);
     await systemBack(tester);
     expect(find.byType(EditorPage), findsNothing);

@@ -106,7 +106,10 @@ class _ResultPageState extends State<ResultPage> {
                   ? TextButton.icon(
                       onPressed: _tryAgain,
                       icon: const Icon(Icons.refresh),
-                      label: const Text(AppTexts.saveFailed),
+                      label: const Text(
+                        AppTexts.saveFailed,
+                        textDirection: TextDirection.rtl,
+                      ),
                     )
                   : const CircularProgressIndicator(),
             ),
@@ -116,7 +119,10 @@ class _ResultPageState extends State<ResultPage> {
     );
     final actions = Padding(
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
-      child: ResultActions(result: result, onMakeAnother: _makeAnother),
+      child: Directionality(
+        textDirection: TextDirection.rtl,
+        child: ResultActions(result: result, onMakeAnother: _makeAnother),
+      ),
     );
     return Theme(
       data: AppThemes.night,
@@ -129,38 +135,41 @@ class _ResultPageState extends State<ResultPage> {
           systemOverlayStyle: SystemUiOverlayStyle.light,
         ),
         body: SafeArea(
-          child: LayoutBuilder(
-            builder: (context, constraints) =>
-                constraints.maxWidth <= constraints.maxHeight
-                ? Column(
-                    children: [
-                      Expanded(child: preview),
-                      ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxWidth: 480,
-                          maxHeight: constraints.maxHeight * 0.7,
-                        ),
-                        child: ScrollEdgeFade(
-                          axis: Axis.vertical,
-                          child: SingleChildScrollView(child: actions),
-                        ),
-                      ),
-                    ],
-                  )
-                : Row(
-                    children: [
-                      Expanded(child: preview),
-                      SizedBox(
-                        width: 320,
-                        child: Center(
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: LayoutBuilder(
+              builder: (context, constraints) =>
+                  constraints.maxWidth <= constraints.maxHeight
+                  ? Column(
+                      children: [
+                        Expanded(child: preview),
+                        ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: 480,
+                            maxHeight: constraints.maxHeight * 0.7,
+                          ),
                           child: ScrollEdgeFade(
                             axis: Axis.vertical,
                             child: SingleChildScrollView(child: actions),
                           ),
                         ),
-                      ),
-                    ],
-                  ),
+                      ],
+                    )
+                  : Row(
+                      children: [
+                        Expanded(child: preview),
+                        SizedBox(
+                          width: 320,
+                          child: Center(
+                            child: ScrollEdgeFade(
+                              axis: Axis.vertical,
+                              child: SingleChildScrollView(child: actions),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+            ),
           ),
         ),
       ),
