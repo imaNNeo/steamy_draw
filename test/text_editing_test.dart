@@ -57,7 +57,6 @@ void main() {
   }
 
   Future<void> tap(WidgetTester tester, String tooltip) async {
-    if (tooltip == AppTexts.writeText) await openSettings(tester);
     await tester.tap(find.byTooltip(tooltip));
     await settle(tester);
   }

@@ -90,9 +90,16 @@ Future<void> loadFont(String family, String path) {
   )..addFont(Future.value(ByteData.sublistView(bytes)))).load();
 }
 
-/// Opens the settings of the editor and lets the card grow.
-Future<void> openSettings(WidgetTester tester) async {
-  await tester.tap(find.byTooltip(AppTexts.settings));
+/// Closes the settings of the editor, which are open at first.
+Future<void> closeSettings(WidgetTester tester) =>
+    _toggleSettings(tester, AppTexts.closeSettings);
+
+/// Opens them again and lets the card grow.
+Future<void> openSettings(WidgetTester tester) =>
+    _toggleSettings(tester, AppTexts.settings);
+
+Future<void> _toggleSettings(WidgetTester tester, String button) async {
+  await tester.tap(find.byTooltip(button));
   for (var i = 0; i < 6; i++) {
     await tester.pump(const Duration(milliseconds: 100));
   }

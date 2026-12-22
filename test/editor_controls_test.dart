@@ -57,10 +57,10 @@ void main() {
     }
   }
 
-  double shown(WidgetTester tester) => tester
+  double shown(WidgetTester tester, [Type controls = EditorTopBar]) => tester
       .widget<AnimatedOpacity>(
         find.ancestor(
-          of: find.byType(EditorTopBar),
+          of: find.byType(controls),
           matching: find.byType(AnimatedOpacity),
         ),
       )
@@ -69,38 +69,53 @@ void main() {
   testWidgets('the glass has the whole screen', (tester) async {
     await openEditor(tester);
     expect(tester.getSize(find.byType(GlassCanvas)), const Size(360, 720));
+    await closeSettings(tester);
     expect(tester.getSize(find.byType(SettingsCard)), const Size(48, 48));
     await giveUpLoading(tester);
   });
 
-  testWidgets('the settings grow out of their button and shrink back', (
+  testWidgets('the settings shrink into their button and grow back', (
     tester,
   ) async {
     await openEditor(tester);
-    final button = tester.getRect(find.byType(SettingsCard));
-    await openSettings(tester);
-    expect(find.text(AppTexts.fog), findsOneWidget);
     final card = tester.getRect(find.byType(SettingsCard));
-    expect(card.bottomRight, button.bottomRight);
-    await tester.tap(find.byTooltip(AppTexts.closeSettings));
-    await settle(tester);
+    expect(find.text(AppTexts.fog), findsOneWidget);
+    await closeSettings(tester);
     expect(find.text(AppTexts.fog), findsNothing);
-    expect(tester.getRect(find.byType(SettingsCard)), button);
+    final button = tester.getRect(find.byType(SettingsCard));
+    expect(button.size, const Size(48, 48));
+    expect(button.bottomRight, card.bottomRight);
+    await openSettings(tester);
+    expect(tester.getRect(find.byType(SettingsCard)), card);
     await giveUpLoading(tester);
   });
 
-  testWidgets('everything makes way for a finger that draws', (tester) async {
+  testWidgets('the open settings stay while a finger draws', (tester) async {
     await openEditor(tester);
-    await openSettings(tester);
     final finger = await tester.startGesture(const Offset(180, 200));
     await finger.moveBy(const Offset(40, 20));
     await tester.pump(const Duration(milliseconds: 200));
     expect(shown(tester), 0);
+    expect(shown(tester, SettingsCard), 1);
     // Even where the buttons are.
     await finger.moveTo(const Offset(180, 30));
     await finger.up();
     await settle(tester);
     expect(shown(tester), 1);
+    expect(find.text(AppTexts.fog), findsOneWidget);
+    await giveUpLoading(tester);
+  });
+
+  testWidgets('closed, their button makes way as well', (tester) async {
+    await openEditor(tester);
+    await closeSettings(tester);
+    final finger = await tester.startGesture(const Offset(180, 200));
+    await finger.moveBy(const Offset(40, 20));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(shown(tester, SettingsCard), 0);
+    await finger.up();
+    await settle(tester);
+    expect(shown(tester, SettingsCard), 1);
     expect(find.text(AppTexts.fog), findsNothing);
     await giveUpLoading(tester);
   });
@@ -130,7 +145,6 @@ void main() {
     final glass = canvas().glass;
     expect(glass.photoSize, const Size(300, 400));
 
-    await openSettings(tester);
     await tester.tap(find.byTooltip(AppTexts.photo));
     await settle(tester);
     for (final turned in const [Size(400, 300), Size(300, 400)]) {
@@ -167,7 +181,6 @@ void main() {
 
       expectInside(find.byType(BackButton));
       expectInside(find.text(AppTexts.done));
-      await openSettings(tester);
       final top = tester.getRect(find.byType(EditorTopBar)).bottom;
       expect(
         tester.getRect(find.byType(SettingsCard)).top,

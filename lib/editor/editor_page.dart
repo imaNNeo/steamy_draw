@@ -57,10 +57,11 @@ class _EditorPageState extends State<EditorPage> {
   /// Whether another photo is on its way behind the glass.
   bool _isChangingPhoto = false;
 
-  bool _settingsOpen = false;
+  /// Only the user closes the settings.
+  bool _settingsOpen = true;
   SettingsTab _tab = SettingsTab.steam;
 
-  /// The buttons make way for a finger that is drawing.
+  /// The buttons make way for a finger that is drawing. Open settings stay.
   bool _controlsHidden = false;
   bool _isDrawing = false;
   Timer? _controlsTimer;
@@ -170,10 +171,7 @@ class _EditorPageState extends State<EditorPage> {
       initial: _writing,
       onChanged: (writing) => _writing = writing,
     );
-    setState(() {
-      _isWriting = true;
-      _settingsOpen = false;
-    });
+    setState(() => _isWriting = true);
     try {
       await _draft(await sheet.answer);
       await sheet.closed;
@@ -238,10 +236,7 @@ class _EditorPageState extends State<EditorPage> {
       drawing
           ? const Duration(milliseconds: 150)
           : const Duration(milliseconds: 400),
-      () => setState(() {
-        _controlsHidden = drawing;
-        if (drawing) _settingsOpen = false;
-      }),
+      () => setState(() => _controlsHidden = drawing),
     );
   }
 
@@ -289,37 +284,32 @@ class _EditorPageState extends State<EditorPage> {
     );
   }
 
-  Widget _controls() => IgnorePointer(
-    ignoring: _controlsHidden,
-    child: AnimatedOpacity(
-      opacity: _controlsHidden ? 0 : 1,
-      duration: const Duration(milliseconds: 180),
-      child: SafeArea(
-        minimum: const EdgeInsets.all(12),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            EditorTopBar(glass: _glass, onDone: _finish),
-            Flexible(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 420),
-                child: ListenableBuilder(
-                  listenable: _glass,
-                  builder: (context, settings) => _glass.textDraft != null
-                      ? PlacingBar(
-                          glass: _glass,
-                          onEdit: _write,
-                          onKeep: _keepText,
-                        )
-                      : settings!,
-                  child: _settings(),
-                ),
+  Widget _controls() => SafeArea(
+    minimum: const EdgeInsets.all(12),
+    child: Column(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _MakesWay(
+          hidden: _controlsHidden,
+          child: EditorTopBar(glass: _glass, onDone: _finish),
+        ),
+        Flexible(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: ListenableBuilder(
+              listenable: _glass,
+              builder: (context, settings) => _glass.textDraft != null
+                  ? PlacingBar(glass: _glass, onEdit: _write, onKeep: _keepText)
+                  : settings!,
+              child: _MakesWay(
+                hidden: _controlsHidden && !_settingsOpen,
+                child: _settings(),
               ),
             ),
-          ],
+          ),
         ),
-      ),
+      ],
     ),
   );
 
@@ -340,6 +330,24 @@ class _EditorPageState extends State<EditorPage> {
         previews: _previews,
         onSelected: _selectSteam,
       ),
+    ),
+  );
+}
+
+/// Fades [child] out and lets touches through while it is [hidden].
+class _MakesWay extends StatelessWidget {
+  const _MakesWay({required this.hidden, required this.child});
+
+  final bool hidden;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    ignoring: hidden,
+    child: AnimatedOpacity(
+      opacity: hidden ? 0 : 1,
+      duration: const Duration(milliseconds: 180),
+      child: child,
     ),
   );
 }
