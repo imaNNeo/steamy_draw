@@ -54,23 +54,6 @@ class StrokeMark extends GlassMark {
   @override
   List<Offset> dripSources(Offset down) => points;
 
-  /// Where water from [point] runs out of what is wiped so far towards [down],
-  /// or null if the finger is about to wipe there.
-  Offset? drainOf(Offset point, Offset down) {
-    // Further back in a long scribble it hardly matters.
-    final near = points.skip(max(0, points.length - 300)).toList();
-    var at = point;
-    for (var i = 0; i < 60; i++) {
-      final below = at + down * (width * 0.3);
-      if (!near.any((p) => (p - below).distance < width * 0.4)) {
-        final isAhead = (points.last - at).distance < width * 1.2;
-        return isAhead ? null : at + down * dripOffset;
-      }
-      at = below;
-    }
-    return null;
-  }
-
   @override
   double get dripOffset => width * 0.4;
 

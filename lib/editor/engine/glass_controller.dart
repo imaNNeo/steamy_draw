@@ -102,8 +102,10 @@ class GlassController extends ChangeNotifier {
 
   void startStroke(Offset point) {
     endStroke();
-    _marks.add(_activeStroke = StrokeMark(width: strokeWidth, start: point));
-    _untilDrip = photoSize.shortestSide * (0.12 + _random.nextDouble() * 0.15);
+    final stroke = StrokeMark(width: strokeWidth, start: point);
+    _marks.add(_activeStroke = stroke);
+    _untilDrip = 0;
+    _dripFromFinger(stroke);
     notifyListeners();
   }
 
@@ -112,7 +114,8 @@ class GlassController extends ChangeNotifier {
     if (stroke == null || !point.isFinite) return;
     final way = (point - stroke.points.last).distance;
     stroke.extendTo(point);
-    _dripWhileDrawing(stroke, way);
+    _untilDrip -= way;
+    _dripFromFinger(stroke);
     movement._happened();
   }
 
@@ -256,25 +259,16 @@ class GlassController extends ChangeNotifier {
 
   bool get hasRunningDrops => _runningDrops.isNotEmpty;
 
-  /// The finger pushes water along, which runs down from the line behind it.
-  void _dripWhileDrawing(StrokeMark stroke, double way) {
-    _untilDrip -= way;
-    if (_untilDrip > 0) return;
-    final unit = photoSize.shortestSide;
-    // Unless a drop starts here, soon try again.
-    _untilDrip = unit * 0.04;
-    if (_runningDrops.length >= _mostRunning) return;
-    final points = stroke.points;
-    final recent = min(points.length, 24);
-    final from = points[points.length - 1 - _random.nextInt(recent)];
-    final start = stroke.drainOf(from, _gravity);
-    if (start == null || !(Offset.zero & photoSize).contains(start)) return;
-    final isTaken = stroke.drops.any(
-      (drop) => (drop.trail.first - start).distance < stroke.width * 0.7,
-    );
-    if (isTaken) return;
-    _untilDrip = unit * (0.22 + _random.nextDouble() * 0.3);
-    _addDrop(stroke, start, latest: 0.15);
+  /// Every now and then, a drop comes out from right under the finger.
+  void _dripFromFinger(StrokeMark stroke) {
+    final finger = stroke.points.last;
+    if (_untilDrip > 0 ||
+        _runningDrops.length >= _mostRunning ||
+        !(Offset.zero & photoSize).contains(finger)) {
+      return;
+    }
+    _untilDrip = photoSize.shortestSide * (0.22 + _random.nextDouble() * 0.3);
+    _addDrop(stroke, finger);
   }
 
   /// Lets water run down from all over the finished [mark].
@@ -294,7 +288,7 @@ class GlassController extends ChangeNotifier {
   }
 
   /// The drop shows up within [latest] seconds.
-  void _addDrop(GlassMark mark, Offset start, {required double latest}) {
+  void _addDrop(GlassMark mark, Offset start, {double latest = 0}) {
     final unit = photoSize.shortestSide;
     // Fine lines, written while zoomed in, carry less water.
     final water = (mark.dripOffset / (unit * 0.025)).clamp(0.15, 1.0);

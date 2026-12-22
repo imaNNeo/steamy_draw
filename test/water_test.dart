@@ -4,6 +4,7 @@ import 'dart:ui';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:steamy_draw/editor/engine/drop.dart';
 import 'package:steamy_draw/editor/engine/glass_controller.dart';
+import 'package:steamy_draw/editor/engine/glass_mark.dart';
 
 import 'helpers.dart';
 
@@ -50,47 +51,45 @@ void main() {
     }
   });
 
-  test(
-    'it comes from below the line, and never from under the finger',
-    () async {
-      final lines = <Offset Function(double)>[
-        across,
-        (t) => Offset(620 - 520 * t, 300 + 200 * t),
-        (t) => Offset(360, 200 + 700 * t),
-        (t) => Offset(360, 900 - 700 * t),
-        (t) => Offset(360 + 200 * cos(t * 6), 500 + 200 * sin(t * 6)),
-      ];
-      for (final (i, line) in lines.indexed) {
-        for (var seed = 0; seed < 10; seed++) {
-          final glass = await glassWith(seed);
-          var known = 0;
-          draw(
-            glass,
-            line,
-            onFrame: () {
-              final stroke = glass.activeStroke!;
-              for (final drop in stroke.drops.skip(known)) {
-                final start = drop.trail.first;
-                expect(
-                  (stroke.points.last - start).distance,
-                  greaterThan(stroke.width * 0.7),
-                  reason: 'line $i',
-                );
-                final below = start + const Offset(0, 1) * stroke.width * 0.4;
-                final isWiped = stroke.points.any(
-                  (point) => (point - below).distance < stroke.width * 0.35,
-                );
-                expect(isWiped, isFalse, reason: 'line $i');
-              }
-              known = stroke.drops.length;
-            },
-          );
-          glass.endStroke();
-          expect(glass.marks.single.drops, isNotEmpty, reason: 'line $i');
-        }
+  test('each drop starts right where the finger is', () async {
+    final lines = <Offset Function(double)>[
+      across,
+      (t) => Offset(620 - 520 * t, 300 + 200 * t),
+      (t) => Offset(360, 200 + 700 * t),
+      (t) => Offset(360, 900 - 700 * t),
+      (t) => Offset(360 + 200 * cos(t * 6), 500 + 200 * sin(t * 6)),
+    ];
+    for (final (i, line) in lines.indexed) {
+      for (var seed = 0; seed < 10; seed++) {
+        final glass = await glassWith(seed);
+        var known = 1;
+        draw(
+          glass,
+          line,
+          onFrame: () {
+            final StrokeMark(:drops, :points) = glass.activeStroke!;
+            expect(drops.first.trail.first, line(0));
+            for (final drop in drops.skip(known)) {
+              expect(drop.trail.first, points.last, reason: 'line $i');
+            }
+            known = drops.length;
+          },
+        );
+        expect(known, greaterThan(1), reason: 'line $i');
       }
-    },
-  );
+    }
+  });
+
+  test('a finger that only rests on the glass lets a drop run', () async {
+    final glass = await glassWith(1);
+    glass.startStroke(const Offset(300, 300));
+    for (var i = 0; i < 60; i++) {
+      glass.tick(1 / 60);
+    }
+    final drop = glass.marks.single.drops.single;
+    expect(drop.trail.first, const Offset(300, 300));
+    expect(drop.head.dy, greaterThan(300 + glass.strokeWidth / 2));
+  });
 
   test('drops neither stop on their way nor jolt', () async {
     for (var seed = 0; seed < 30; seed++) {
@@ -133,7 +132,8 @@ void main() {
     for (final to in const [Offset(1, 0), Offset(-1, 0), Offset(0, -1)]) {
       final glass = await glassWith(3);
       draw(glass, across);
-      final drop = glass.activeStroke!.drops.firstWhere(
+      // The youngest has enough water left for the whole turn.
+      final drop = glass.activeStroke!.drops.lastWhere(
         (drop) => drop.trail.length > 5 && drop.isRunning,
       );
       glass.gravity = to;
@@ -141,6 +141,8 @@ void main() {
       for (var i = 0; i < 45 && drop.isRunning; i++) {
         glass.tick(1 / 60);
         final step = drop.head - last;
+        // All that is left of the water is less than a step.
+        if (!drop.isRunning) break;
         if (i > 0) {
           expect((step - way).distance * 60, lessThan(unit * 0.05));
         }

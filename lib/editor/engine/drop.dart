@@ -22,7 +22,7 @@ class Drop {
        _sizes = [radius * _smallest];
 
   /// Seconds it takes for a new bead to gather its water.
-  static const _growing = 0.45;
+  static const _growing = 0.35;
 
   /// A new bead's share of its final size.
   static const _smallest = 0.2;
