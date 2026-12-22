@@ -1,5 +1,7 @@
+import 'dart:io';
 import 'dart:ui';
 
+import 'package:flutter/services.dart';
 import 'package:steamy_draw/editor/engine/steam_look.dart';
 
 Future<Image> solidImage(int width, int height, Color color) => drawnImage(
@@ -60,4 +62,19 @@ Future<Color> pixelAt(Image image, int x, int y) async {
     data.getUint8(i + 1),
     data.getUint8(i + 2),
   );
+}
+
+const handwritingFiles = {
+  'Mikhak': 'assets/fonts/mikhak.ttf',
+  'PlaypenSansArabic': 'assets/fonts/playpen-sans-arabic.ttf',
+};
+
+/// Tests draw every letter as a box until the real fonts are loaded.
+Future<void> loadHandwriting() async {
+  for (final MapEntry(key: family, value: path) in handwritingFiles.entries) {
+    final bytes = File(path).readAsBytesSync();
+    await (FontLoader(
+      family,
+    )..addFont(Future.value(ByteData.sublistView(bytes)))).load();
+  }
 }

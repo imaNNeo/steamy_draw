@@ -59,6 +59,13 @@ class GlassViewport {
 
   Offset toView(Offset photoPoint) => photoPoint * scale + offset;
 
+  /// The part of a [photo] of this size that shows in a [view] of this size.
+  Rect visiblePart({required Size photo, required Size view}) =>
+      Rect.fromPoints(
+        toPhoto(Offset.zero),
+        toPhoto(view.bottomRight(Offset.zero)),
+      ).intersect(Offset.zero & photo);
+
   /// Lets [canvas] be painted on in photo pixels.
   void applyTo(Canvas canvas) {
     canvas.translate(offset.dx, offset.dy);

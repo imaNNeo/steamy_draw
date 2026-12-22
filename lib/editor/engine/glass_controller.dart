@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
+import 'package:steamy_draw/editor/engine/finger_text.dart';
 import 'package:steamy_draw/editor/engine/glass_backdrop.dart';
 import 'package:steamy_draw/editor/engine/glass_mark.dart';
 import 'package:steamy_draw/editor/engine/steam_look.dart';
@@ -19,6 +20,7 @@ class GlassController extends ChangeNotifier {
   final List<GlassMark> _undone = [];
 
   StrokeMark? _activeStroke;
+  TextMark? _textDraft;
 
   SteamLook? _look;
   GlassBackdrop? _backdrop;
@@ -31,7 +33,8 @@ class GlassController extends ChangeNotifier {
   List<GlassMark> get marks => List.unmodifiable(_marks);
 
   bool get canUndo => _marks.isNotEmpty;
-  bool get canRedo => _undone.isNotEmpty && _activeStroke == null;
+  bool get canRedo =>
+      _undone.isNotEmpty && _activeStroke == null && _textDraft == null;
 
   SteamLook? get look => _look;
   set look(SteamLook? value) {
@@ -60,6 +63,9 @@ class GlassController extends ChangeNotifier {
 
   /// Screen pixels per photo pixel, as the photo is shown now.
   double viewScale = 1;
+
+  /// The part of the photo that is on screen now, in photo pixels.
+  late Rect visibleArea = Offset.zero & photoSize;
 
   /// Width of the next stroke in photo pixels. Always a fingertip on screen, so
   /// zooming in allows finer writing.
@@ -124,8 +130,55 @@ class GlassController extends ChangeNotifier {
     notifyListeners();
   }
 
+  // Typed text ---------------------------------------------------------------
+
+  /// The text that is still being placed. It is on the glass already, but not
+  /// dripping, and moving it is no undo step.
+  TextMark? get textDraft => _textDraft;
+
+  /// Puts [shape] in the middle of what is on screen, at a size to suit, or in
+  /// the place of the text that is being placed.
+  void draftText(TextShape shape) {
+    endStroke();
+    final area = visibleArea;
+    moveText(
+      _textDraft?.copyWith(shape: shape) ??
+          TextMark(
+            shape: shape,
+            center: area.center,
+            width: shape.widthFor(area.size, viewScale),
+          ),
+    );
+  }
+
+  /// Shows the text being placed as [draft], kept on the photo.
+  void moveText(TextMark draft) {
+    _marks.remove(_textDraft);
+    _marks.add(_textDraft = draft.keptOn(photoSize));
+    notifyListeners();
+  }
+
+  /// Leaves the text where it is, as one undo step.
+  void confirmText() {
+    final draft = _textDraft;
+    if (draft == null) return;
+    _textDraft = null;
+    _undone.clear();
+    startDripping(draft);
+    notifyListeners();
+  }
+
+  /// Takes the text being placed away, as if it never happened.
+  void cancelText() {
+    if (_marks.remove(_textDraft)) {
+      _textDraft = null;
+      notifyListeners();
+    }
+  }
+
   void undo() {
     endStroke();
+    if (_textDraft != null) return cancelText();
     if (!canUndo) return;
     _undone.add(_marks.removeLast());
     notifyListeners();
@@ -140,6 +193,7 @@ class GlassController extends ChangeNotifier {
   /// Steams the whole glass up again.
   void clear() {
     _activeStroke = null;
+    _textDraft = null;
     _marks.clear();
     _undone.clear();
     notifyListeners();
@@ -151,7 +205,7 @@ class GlassController extends ChangeNotifier {
       _marks.any((m) => m.drops.any((d) => d.isRunning));
 
   void startDripping(GlassMark mark) {
-    final sources = mark.dripSources;
+    final sources = mark.dripSources(_gravity);
     if (sources.isEmpty) return;
     final unit = photoSize.shortestSide;
     var length = 0.0;
@@ -161,8 +215,7 @@ class GlassController extends ChangeNotifier {
     // Fine lines, written while zoomed in, carry less water.
     final water = (mark.dripOffset / (unit * 0.025)).clamp(0.15, 1.0);
     final count = min(7, 1 + (length / (unit * 0.35)).floor());
-    for (var i = 0; i < count; i++) {
-      final source = sources[_random.nextInt(sources.length)];
+    for (final source in ([...sources]..shuffle(_random)).take(count)) {
       mark.drops.add(
         Drop(
           start: source + _gravity * mark.dripOffset,

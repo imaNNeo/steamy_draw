@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:steamy_draw/presentation/app_scroll_behaviour.dart';
 import 'package:steamy_draw/presentation/pages/home/home_page.dart';
@@ -9,7 +11,18 @@ void main() {
     // Lets browser tests find buttons by name: --dart-define=SEMANTICS=true
     WidgetsBinding.instance.ensureSemantics();
   }
+  LicenseRegistry.addLicense(_fontLicenses);
   runApp(const MyApp());
+}
+
+Stream<LicenseEntry> _fontLicenses() async* {
+  for (final (font, file) in [
+    ('Mikhak', 'mikhak'),
+    ('Playpen Sans Arabic', 'playpen-sans-arabic'),
+  ]) {
+    final text = await rootBundle.loadString('assets/licenses/$file.txt');
+    yield LicenseEntryWithLineBreaks([font], text);
+  }
 }
 
 class MyApp extends StatelessWidget {

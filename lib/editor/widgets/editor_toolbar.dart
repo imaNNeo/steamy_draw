@@ -1,46 +1,85 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:steamy_draw/editor/engine/glass_controller.dart';
+import 'package:steamy_draw/editor/widgets/placing_bar.dart';
 import 'package:steamy_draw/resources.dart';
 
-/// Undo, redo, start over and finger size.
+/// Undo, redo, start over, typed text and finger size.
 class EditorToolbar extends StatelessWidget {
-  const EditorToolbar({super.key, required this.glass});
+  const EditorToolbar({super.key, required this.glass, required this.onWrite});
 
   final GlassController glass;
 
+  /// Asks for a text to put on the glass, or for changes to the one that is
+  /// being placed.
+  final VoidCallback onWrite;
+
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: glass,
-      builder: (context, _) => Row(
-        children: [
-          IconButton(
-            tooltip: AppTexts.undo,
-            icon: const Icon(Icons.undo),
-            onPressed: glass.canUndo ? glass.undo : null,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Side by side, the slider would be too short to set.
+        final stacked = constraints.maxWidth < 320;
+        return ListenableBuilder(
+          listenable: glass,
+          // One height for all, so that the photo above never moves.
+          builder: (context, _) => SizedBox(
+            height: stacked ? 96 : 48,
+            child: glass.textDraft != null
+                ? PlacingBar(glass: glass, onEdit: onWrite)
+                : stacked
+                ? Column(children: [_buttons(), _fingerSize()])
+                : Row(
+                    children: [
+                      _buttons(),
+                      const SizedBox(width: 8),
+                      Expanded(child: _fingerSize()),
+                    ],
+                  ),
           ),
-          IconButton(
-            tooltip: AppTexts.redo,
-            icon: const Icon(Icons.redo),
-            onPressed: glass.canRedo ? glass.redo : null,
-          ),
-          IconButton(
-            tooltip: AppTexts.startOver,
-            icon: const Icon(Icons.refresh),
-            onPressed: glass.canUndo ? glass.clear : null,
-          ),
-          const SizedBox(width: 8),
-          const Icon(Icons.brush, size: 20),
-          Expanded(
-            child: Slider(
-              value: glass.brushSize,
-              semanticFormatterCallback: (v) =>
-                  '${AppTexts.brushSize} ${(v * 100).round()}',
-              onChanged: (value) => glass.brushSize = value,
-            ),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
+
+  Widget _buttons() => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      IconButton(
+        tooltip: AppTexts.undo,
+        icon: const Icon(Icons.undo),
+        onPressed: glass.canUndo ? glass.undo : null,
+      ),
+      IconButton(
+        tooltip: AppTexts.redo,
+        icon: const Icon(Icons.redo),
+        onPressed: glass.canRedo ? glass.redo : null,
+      ),
+      IconButton(
+        tooltip: AppTexts.startOver,
+        icon: const Icon(Icons.refresh),
+        onPressed: glass.canUndo ? glass.clear : null,
+      ),
+      IconButton(
+        tooltip: AppTexts.writeText,
+        icon: const Icon(Icons.text_fields),
+        onPressed: onWrite,
+      ),
+    ],
+  );
+
+  Widget _fingerSize() => Row(
+    children: [
+      const SizedBox(width: 12),
+      const Icon(Icons.brush, size: 20),
+      Expanded(
+        child: Slider(
+          value: glass.brushSize,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+          semanticFormatterCallback: (v) =>
+              '${AppTexts.brushSize} ${(v * 100).round()}',
+          onChanged: (value) => glass.brushSize = value,
+        ),
+      ),
+    ],
+  );
 }

@@ -19,6 +19,21 @@ class AppTexts {
       'این بخار باز نشد. اینترنت را بررسی کنید و دوباره امتحان کنید.';
   static const String fog = 'غلظت بخار';
 
+  static const String writeText = 'نوشتن متن';
+  static const String textHint = 'یک اسم یا یک جمله بنویسید';
+  static const String textSample = 'دوستت دارم Love';
+  static const String unwritable =
+      'شکلک‌ها و نشانه‌هایی که با انگشت نوشته نمی‌شوند حذف شدند. '
+      'قلب ❤ را می‌توانید بنویسید.';
+  static const String handwritingMikhak = 'دست‌خط ساده';
+  static const String handwritingPlaypen = 'دست‌خط بازیگوش';
+  static const String putOnGlass = 'بنویس روی شیشه';
+  static const String editText = 'ویرایش متن';
+  static const String keepText = 'تأیید متن';
+  static const String cancelText = 'لغو متن';
+  static const String placingHint =
+      'با یک انگشت جابه‌جا کنید، با دو انگشت بزرگ یا کج کنید';
+
   static const String showWholePhoto = 'نمایش کامل عکس';
 
   static const String shapeOriginal = 'اصلی';

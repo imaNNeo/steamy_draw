@@ -1,6 +1,9 @@
 import 'dart:math';
 import 'dart:ui';
 
+import 'package:flutter/rendering.dart' show Matrix4;
+import 'package:steamy_draw/editor/engine/finger_text.dart';
+
 /// Something that cleared steam off the glass. One mark is one undo step.
 ///
 /// All geometry is in photo pixels, so the same mark can be drawn on screen at
@@ -9,8 +12,8 @@ sealed class GlassMark {
   /// Drops that ran down from this mark. They disappear with it on undo.
   final List<Drop> drops = [];
 
-  /// Places drops may start from.
-  List<Offset> get dripSources;
+  /// Places drops may start from when the water runs towards [down].
+  List<Offset> dripSources(Offset down);
 
   /// How far below a [dripSources] point the cleared area ends.
   double get dripOffset;
@@ -30,7 +33,7 @@ class StrokeMark extends GlassMark {
   final List<Offset> points;
 
   @override
-  List<Offset> get dripSources => points;
+  List<Offset> dripSources(Offset down) => points;
 
   @override
   double get dripOffset => width * 0.4;
@@ -53,6 +56,93 @@ class StrokeMark extends GlassMark {
     }
     return path..lineTo(points.last.dx, points.last.dy);
   }
+}
+
+/// Typed words, written on the glass as if with a finger.
+class TextMark extends GlassMark {
+  TextMark({
+    required this.shape,
+    required this.center,
+    required this.width,
+    this.angle = 0,
+  });
+
+  final TextShape shape;
+  final Offset center;
+
+  /// Width of the finger that wrote it. The letters grow along with it.
+  final double width;
+
+  /// Turn around [center], clockwise in radians.
+  final double angle;
+
+  late final Path _path = shape.path.transform(
+    (Matrix4.translationValues(center.dx, center.dy, 0)
+          ..rotateZ(angle)
+          ..scaleByDouble(width, width, 1, 1))
+        .storage,
+  );
+
+  Path toPath() => _path;
+
+  @override
+  late final Rect bounds = _path.getBounds();
+
+  @override
+  double get thickness => width;
+
+  @override
+  double get dripOffset => width * 0.4;
+
+  @override
+  List<Offset> dripSources(Offset down) {
+    final turn = Offset.fromDirection(-angle);
+    // [down] as the letters see it.
+    final local = Offset(
+      down.dx * turn.dx - down.dy * turn.dy,
+      down.dx * turn.dy + down.dy * turn.dx,
+    );
+    return [
+      for (final low in shape.lowPoints(local))
+        toPhoto(low) - down * (width * 0.5),
+    ];
+  }
+
+  /// Where a point of [shape] is on the photo.
+  Offset toPhoto(Offset point) {
+    final turn = Offset.fromDirection(angle, width);
+    return center +
+        Offset(
+          point.dx * turn.dx - point.dy * turn.dy,
+          point.dx * turn.dy + point.dy * turn.dx,
+        );
+  }
+
+  TextMark copyWith({
+    TextShape? shape,
+    Offset? center,
+    double? width,
+    double? angle,
+  }) => TextMark(
+    shape: shape ?? this.shape,
+    center: center ?? this.center,
+    width: width ?? this.width,
+    angle: angle ?? this.angle,
+  );
+
+  /// This text moved, and if need be made smaller, to be entirely on [photo].
+  TextMark keptOn(Size photo) {
+    final room = min(photo.width / bounds.width, photo.height / bounds.height);
+    if (room < 1) return copyWith(width: width * room * 0.999).keptOn(photo);
+    final move = Offset(
+      _backInside(bounds.left, bounds.right, photo.width),
+      _backInside(bounds.top, bounds.bottom, photo.height),
+    );
+    return move == Offset.zero ? this : copyWith(center: center + move);
+  }
+
+  static double _backInside(double from, double to, double length) =>
+      from < 0 ? -from : min(0, length - to);
 }
 
 Rect _boundsOf(List<Offset> points) {
