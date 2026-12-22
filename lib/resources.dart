@@ -18,6 +18,42 @@ class AppTexts {
 
   static const String imageLoadFailed = 'تصویر باز نشد. دوباره امتحان کنید.';
   static const String saveFailed = 'ساخت تصویر انجام نشد. دوباره امتحان کنید.';
+
+  static const String finishedPicture = 'تصویر نهایی';
+  static const String save = 'ذخیره';
+  static const String saving = 'در حال ذخیره…';
+  static const String saved = 'ذخیره شد';
+  static const String share = 'اشتراک‌گذاری';
+  static const String makeAnother = 'یکی دیگر';
+  static const String tryAgain = 'تلاش دوباره';
+  static const String savedInGallery =
+      'تصویر در گالری گوشی، آلبوم «Steamy Draw» ذخیره شد.';
+  static const String openGallery = 'باز کردن گالری';
+  static const String savedInDownloads =
+      'تصویر در پوشه دانلودها (Downloads) ذخیره شد.';
+  static const String savedInsteadOfShared =
+      'این مرورگر نمی‌تواند تصویر را مستقیم به برنامه‌های دیگر بفرستد. تصویر در '
+      'پوشه دانلودها (Downloads) ذخیره شد؛ از آنجا بفرستید.';
+  static const String downloadAgain = 'دانلود دوباره';
+  static const String savePermissionDenied =
+      'برنامه اجازه ذخیره در گالری را ندارد. دوباره تلاش کنید و اجازه بدهید. '
+      'اگر سؤالی نیامد، در تنظیمات گوشی اجازه «عکس‌ها» یا «حافظه» را به برنامه '
+      'بدهید.';
+  static const String saveNoSpace =
+      'حافظه گوشی پر است. کمی جا باز کنید و دوباره تلاش کنید.';
+  static const String saveNotDone = 'تصویر ذخیره نشد. دوباره تلاش کنید.';
+  static const String shareFailed = 'اشتراک‌گذاری انجام نشد. دوباره تلاش کنید.';
+  static const String openGalleryFailed =
+      'گالری باز نشد. برنامه گالری گوشی را خودتان باز کنید.';
+
+  static const String stay = 'ماندن';
+  static const String discard = 'دور انداختن';
+  static const String notSavedTitle = 'تصویر ذخیره نشده';
+  static const String notSavedMessage =
+      'اگر یکی دیگر بسازید، این تصویر از بین می‌رود.';
+  static const String leaveDrawingTitle = 'نقاشی دور انداخته شود؟';
+  static const String leaveDrawingMessage =
+      'اگر بیرون بروید، نقاشی روی شیشه از بین می‌رود.';
 }
 
 class AppColors {
@@ -53,5 +89,8 @@ class AppThemes {
       surface: AppColors.editorBackground,
     ),
     fontFamily: 'IranSans',
+    // Desktop browsers would otherwise shrink buttons below a fingertip.
+    visualDensity: VisualDensity.standard,
+    materialTapTargetSize: MaterialTapTargetSize.padded,
   );
 }

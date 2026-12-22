@@ -18,6 +18,8 @@ flutter test
   `GlassRenderer` paints it for both the screen and the saved picture. Geometry
   is in photo pixels everywhere.
 - `lib/editor/widgets`: the canvas and its controls.
+- `lib/editor/sharing`: saving and sharing the finished picture. `PictureOutlet`
+  hides the difference between a phone and a browser.
 - `lib/data`: built-in pictures and steam looks, from `statics/app_data.json`.
   The file ships inside the app, and new entries on the `master` branch reach
   installed apps without a release.

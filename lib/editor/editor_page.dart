@@ -7,6 +7,7 @@ import 'package:steamy_draw/editor/engine/glass_controller.dart';
 import 'package:steamy_draw/editor/engine/glass_exporter.dart';
 import 'package:steamy_draw/editor/engine/steam_look.dart';
 import 'package:steamy_draw/editor/result_page.dart';
+import 'package:steamy_draw/editor/widgets/confirm_leave_dialog.dart';
 import 'package:steamy_draw/editor/widgets/editor_toolbar.dart';
 import 'package:steamy_draw/editor/widgets/glass_canvas.dart';
 import 'package:steamy_draw/editor/widgets/gravity_listener.dart';
@@ -72,16 +73,27 @@ class _EditorPageState extends State<EditorPage> {
   Future<void> _finish() async {
     setState(() => _exporting = true);
     try {
-      final png = await const GlassExporter().export(_glass);
+      final picture = await const GlassExporter().export(_glass);
       if (!mounted) return;
-      await Navigator.of(
-        context,
-      ).push(MaterialPageRoute<void>(builder: (_) => ResultPage(png: png)));
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => ResultPage(picture: picture)),
+      );
     } catch (_) {
       if (mounted) _showMessage(AppTexts.saveFailed);
     } finally {
       if (mounted) setState(() => _exporting = false);
     }
+  }
+
+  Future<void> _confirmLeave() async {
+    // The export still reads the photo, which leaving disposes.
+    if (_exporting) return;
+    final leave = await confirmLeave(
+      context,
+      title: AppTexts.leaveDrawingTitle,
+      message: AppTexts.leaveDrawingMessage,
+    );
+    if (leave && mounted) Navigator.of(context).pop();
   }
 
   void _showMessage(String text) {
@@ -101,7 +113,7 @@ class _EditorPageState extends State<EditorPage> {
         EditorToolbar(glass: _glass),
       ],
     );
-    return Theme(
+    final page = Theme(
       data: AppThemes.editor,
       child: Scaffold(
         appBar: AppBar(
@@ -137,6 +149,17 @@ class _EditorPageState extends State<EditorPage> {
           ),
         ),
       ),
+    );
+    return ListenableBuilder(
+      listenable: _glass,
+      builder: (context, child) => PopScope(
+        canPop: !_glass.canUndo && !_exporting,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) _confirmLeave();
+        },
+        child: child!,
+      ),
+      child: page,
     );
   }
 }
