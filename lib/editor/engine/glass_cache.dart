@@ -17,6 +17,9 @@ class GlassCache {
 
   static const _longSide = 2048.0;
 
+  /// How many marks the checkpoint stays behind, and how many it moves on by.
+  static const _undoReserve = 8;
+
   final GlassController _glass;
 
   ui.Image? _steam;
@@ -24,11 +27,10 @@ class GlassCache {
   double? _steamFog;
   bool _savingSteam = false;
 
-  ui.Image? _cleared;
-  ui.Image? _beads;
+  _SavedMarks? _latest;
 
-  /// The marks and drops that [cleared] and [beads] show.
-  final Set<Object> _settled = Set.identity();
+  /// All but the last few marks, so that an undo need not start over.
+  _SavedMarks? _checkpoint;
   bool _savingMarks = false;
 
   bool _disposed = false;
@@ -36,14 +38,16 @@ class GlassCache {
   /// The unwiped steam.
   ui.Image? get steam => _steam;
 
-  /// Where settled marks cleared the glass, as opacity.
-  ui.Image? get cleared => _cleared;
+  _SavedMarks? get _saved => _latest ?? _checkpoint;
+
+  /// The [WipeMask]s of all settled marks.
+  ui.Image? get masks => _saved?.masks;
 
   /// The settled drops themselves.
-  ui.Image? get beads => _beads;
+  ui.Image? get beads => _saved?.beads;
 
   /// Whether [piece], a [GlassMark] or a [Drop], is in the pictures already.
-  bool holds(Object piece) => _settled.contains(piece);
+  bool holds(Object piece) => _saved?.pieces.contains(piece) ?? false;
 
   /// Drops what is out of date and starts saving what has settled since.
   ///
@@ -65,55 +69,95 @@ class GlassCache {
     }
     if (backdrop == null || _steam != null || _savingSteam) return;
     _savingSteam = true;
-    final image = await _draw((canvas) => backdrop.paint(canvas, fog));
-    _savingSteam = false;
-    if (_disposed || _steamBackdrop != backdrop || _steamFog != fog) {
-      image.dispose();
-    } else {
-      _steam = image;
+    try {
+      final image = await _draw((canvas) => backdrop.paint(canvas, fog));
+      if (_disposed || _steamBackdrop != backdrop || _steamFog != fog) {
+        image.dispose();
+      } else {
+        _steam = image;
+      }
+    } finally {
+      _savingSteam = false;
     }
   }
 
   Future<void> _updateMarks(GlassRenderer renderer) async {
-    final settled = Set<Object>.identity();
-    for (final mark in _glass.marks) {
-      if (mark != _glass.activeStroke && mark != _glass.textDraft) {
-        settled.add(mark);
-      }
-      settled.addAll(mark.drops.where((drop) => !drop.isRunning));
-    }
-    if (!settled.containsAll(_settled)) {
-      _settled.clear();
-      _replaceMarks(null, null);
-    }
-    if (_savingMarks || settled.length == _settled.length) return;
+    _dropUndone();
+    if (_savingMarks) return;
     _savingMarks = true;
-    final from = (_cleared, _beads);
-    final added = settled.difference(_settled);
-    final cleared = await _draw((canvas) {
-      _drawSaved(canvas, from.$1);
-      renderer.paintAllCleared(canvas, _glass, only: added.contains);
-    });
-    final beads = await _draw((canvas) {
-      _drawSaved(canvas, from.$2);
-      renderer.paintBeads(canvas, _glass, only: added.contains);
-    });
-    _savingMarks = false;
-    // An undo in the meantime made these pictures worthless.
-    if (_disposed || from != (_cleared, _beads)) {
-      cleared.dispose();
-      beads.dispose();
-    } else {
-      _settled.addAll(added);
-      _replaceMarks(cleared, beads);
+    try {
+      while (!_disposed && await _saveSettled(renderer)) {}
+    } finally {
+      _savingMarks = false;
     }
   }
 
-  void _replaceMarks(ui.Image? cleared, ui.Image? beads) {
-    _cleared?.dispose();
-    _beads?.dispose();
-    _cleared = cleared;
-    _beads = beads;
+  /// Settled pieces never change, so a picture is right for as long as all
+  /// that it shows is still on the glass.
+  void _dropUndone() {
+    final settled = _settledIn(_glass.marks);
+    if (_latest case final latest? when !settled.containsAll(latest.pieces)) {
+      latest.dispose();
+      _latest = null;
+    }
+    if (_checkpoint case final checkpoint?
+        when !settled.containsAll(checkpoint.pieces)) {
+      checkpoint.dispose();
+      _checkpoint = null;
+    }
+  }
+
+  Set<Object> _settledIn(Iterable<GlassMark> marks) => Set.identity()
+    ..addAll([
+      for (final mark in marks) ...[
+        if (mark != _glass.activeStroke && mark != _glass.textDraft) mark,
+        ...mark.drops.where((drop) => !drop.isRunning),
+      ],
+    ]);
+
+  /// Saves the next picture, or returns false if none is needed.
+  Future<bool> _saveSettled(GlassRenderer renderer) async {
+    final marks = _glass.marks;
+    final early = marks.take(max(0, marks.length - _undoReserve));
+    final checkpoint = _checkpoint;
+    final moveCheckpoint = checkpoint == null
+        ? early.isNotEmpty
+        : early.where((m) => !checkpoint.pieces.contains(m)).length >=
+              _undoReserve;
+    final from = moveCheckpoint ? checkpoint : _saved;
+    final added = _settledIn(moveCheckpoint ? early : marks);
+    if (from != null) added.removeAll(from.pieces);
+    if (added.isEmpty) return false;
+
+    // Both are recorded before anything is awaited, so an undo in the meantime
+    // can neither change them nor dispose of what they are made from.
+    final [masks, beads] = await Future.wait([
+      _draw((canvas) {
+        canvas.drawPaint(Paint());
+        _drawSaved(canvas, from?.masks);
+        renderer.paintMasks(
+          canvas,
+          _glass,
+          WipeMask.values,
+          only: added.contains,
+        );
+      }),
+      _draw((canvas) {
+        _drawSaved(canvas, from?.beads);
+        renderer.paintBeads(canvas, _glass, only: added.contains);
+      }),
+    ], cleanUp: (image) => image.dispose());
+    final saved = _SavedMarks({...?from?.pieces, ...added}, masks, beads);
+    if (_disposed || !_settledIn(_glass.marks).containsAll(saved.pieces)) {
+      saved.dispose();
+    } else if (moveCheckpoint) {
+      _checkpoint?.dispose();
+      _checkpoint = saved;
+    } else {
+      _latest?.dispose();
+      _latest = saved;
+    }
+    return true;
   }
 
   void _drawSaved(Canvas canvas, ui.Image? image) {
@@ -148,6 +192,22 @@ class GlassCache {
   void dispose() {
     _disposed = true;
     _steam?.dispose();
-    _replaceMarks(null, null);
+    _latest?.dispose();
+    _checkpoint?.dispose();
+  }
+}
+
+/// Pictures of [pieces], which are [GlassMark]s and [Drop]s.
+class _SavedMarks {
+  _SavedMarks(Iterable<Object> pieces, this.masks, this.beads)
+    : pieces = Set.identity()..addAll(pieces);
+
+  final Set<Object> pieces;
+  final ui.Image masks;
+  final ui.Image beads;
+
+  void dispose() {
+    masks.dispose();
+    beads.dispose();
   }
 }
