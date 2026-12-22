@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:steamy_draw/data/entity/app_data_entity.dart';
 import 'package:steamy_draw/data/repository/app_repository.dart';
 import 'package:steamy_draw/editor/engine/glass_controller.dart';
-import 'package:steamy_draw/editor/engine/glass_exporter.dart';
 import 'package:steamy_draw/editor/engine/steam_look.dart';
 import 'package:steamy_draw/editor/result_page.dart';
 import 'package:steamy_draw/editor/widgets/editor_toolbar.dart';
@@ -28,7 +27,6 @@ class _EditorPageState extends State<EditorPage> {
   late final GlassController _glass = GlassController(photo: widget.photo);
   List<Steam> _steams = const [];
   String? _wantedSteam;
-  bool _exporting = false;
 
   @override
   void initState() {
@@ -69,19 +67,11 @@ class _EditorPageState extends State<EditorPage> {
     }
   }
 
-  Future<void> _finish() async {
-    setState(() => _exporting = true);
-    try {
-      final png = await const GlassExporter().export(_glass);
-      if (!mounted) return;
-      await Navigator.of(
-        context,
-      ).push(MaterialPageRoute<void>(builder: (_) => ResultPage(png: png)));
-    } catch (_) {
-      if (mounted) _showMessage(AppTexts.saveFailed);
-    } finally {
-      if (mounted) setState(() => _exporting = false);
-    }
+  void _finish() {
+    _glass.endStroke();
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => ResultPage(glass: _glass)));
   }
 
   void _showMessage(String text) {
@@ -108,7 +98,7 @@ class _EditorPageState extends State<EditorPage> {
           toolbarHeight: 48,
           actions: [
             TextButton.icon(
-              onPressed: _exporting ? null : _finish,
+              onPressed: _finish,
               icon: const Icon(Icons.check),
               label: const Text(AppTexts.done),
             ),
@@ -116,24 +106,25 @@ class _EditorPageState extends State<EditorPage> {
           ],
         ),
         body: SafeArea(
-          child: OrientationBuilder(
-            builder: (context, orientation) =>
-                orientation == Orientation.portrait
-                ? Column(
-                    children: [
-                      Expanded(child: canvas),
-                      controls,
-                    ],
-                  )
-                : Row(
-                    children: [
-                      Expanded(child: canvas),
-                      SizedBox(
-                        width: 300,
-                        child: SingleChildScrollView(child: controls),
-                      ),
-                    ],
-                  ),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final sideBySide =
+                  constraints.maxWidth > constraints.maxHeight &&
+                  constraints.maxWidth >= 560;
+              // One Flex for both, so turning the phone keeps the canvas alive.
+              return Flex(
+                direction: sideBySide ? Axis.horizontal : Axis.vertical,
+                children: [
+                  Expanded(child: canvas),
+                  sideBySide
+                      ? SizedBox(
+                          width: 300,
+                          child: SingleChildScrollView(child: controls),
+                        )
+                      : controls,
+                ],
+              );
+            },
           ),
         ),
       ),

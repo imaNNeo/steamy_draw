@@ -1,10 +1,15 @@
-import 'package:material_ui/material_ui.dart';
+import 'dart:math';
+import 'dart:ui' show lerpDouble;
+
+import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:steamy_draw/editor/engine/glass_controller.dart';
 import 'package:steamy_draw/editor/engine/glass_renderer.dart';
 import 'package:steamy_draw/editor/engine/glass_viewport.dart';
+import 'package:steamy_draw/resources.dart';
 
-/// The glass on screen: shows the photo and lets a finger wipe it.
+/// The glass on screen: one finger wipes it, two fingers zoom and move it.
 class GlassCanvas extends StatefulWidget {
   const GlassCanvas({super.key, required this.glass});
 
@@ -15,10 +20,39 @@ class GlassCanvas extends StatefulWidget {
 }
 
 class _GlassCanvasState extends State<GlassCanvas>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
+  /// A second finger this soon after the first means zooming was intended.
+  static const _pinchDelay = Duration(milliseconds: 300);
+
   late final Ticker _ticker = createTicker(_onTick);
   Duration _lastTick = Duration.zero;
-  int? _drawingPointer;
+
+  late final AnimationController _backToFit = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 200),
+  )..addListener(_onFitStep);
+  ({double zoom, Offset center}) _fitFrom = (zoom: 1, center: Offset.zero);
+
+  Size _view = Size.zero;
+  double _zoom = 1;
+
+  /// The photo pixel in the middle of the view.
+  late Offset _center = _photoCenter;
+
+  final Map<int, Offset> _fingers = {};
+  PointerDownEvent? _drawingFinger;
+  _Pinch? _pinch;
+
+  Size get _photo => widget.glass.photoSize;
+  Offset get _photoCenter => _photo.center(Offset.zero);
+
+  GlassViewport get _viewport => GlassViewport.zoomed(
+    photo: _photo,
+    view: _view,
+    zoom: _zoom,
+    photoPoint: _center,
+    viewPoint: _view.center(Offset.zero),
+  );
 
   @override
   void initState() {
@@ -30,6 +64,7 @@ class _GlassCanvasState extends State<GlassCanvas>
   void dispose() {
     widget.glass.removeListener(_runWaterIfNeeded);
     _ticker.dispose();
+    _backToFit.dispose();
     super.dispose();
   }
 
@@ -50,45 +85,174 @@ class _GlassCanvasState extends State<GlassCanvas>
     }
   }
 
+  void _onDown(PointerDownEvent event) {
+    _backToFit.stop();
+    _fingers[event.pointer] = event.localPosition;
+    final first = _drawingFinger;
+    if (_fingers.length == 1) {
+      _drawingFinger = event;
+      widget.glass.startStroke(_viewport.toPhoto(event.localPosition));
+    } else if (first == null) {
+      _startPinch();
+    } else if (event.timeStamp - first.timeStamp < _pinchDelay ||
+        (_fingers[first.pointer]! - first.localPosition).distance <
+            kTouchSlop) {
+      _drawingFinger = null;
+      widget.glass.cancelStroke();
+      _startPinch();
+    }
+    // Otherwise a hand came to rest while drawing: carry on with the stroke.
+  }
+
+  void _onMove(PointerMoveEvent event) {
+    if (!_fingers.containsKey(event.pointer)) return;
+    _fingers[event.pointer] = event.localPosition;
+    if (event.pointer == _drawingFinger?.pointer) {
+      widget.glass.extendStroke(_viewport.toPhoto(event.localPosition));
+    } else if (_pinch case final pinch? when pinch.uses(event.pointer)) {
+      final (focal, span) = _measure(pinch.a, pinch.b);
+      _show(pinch.zoom * span / pinch.span, pinch.photoPoint, focal);
+    }
+  }
+
+  void _onEnd(PointerEvent event) {
+    _fingers.remove(event.pointer);
+    if (event.pointer == _drawingFinger?.pointer) {
+      _drawingFinger = null;
+      event is PointerUpEvent
+          ? widget.glass.endStroke()
+          : widget.glass.cancelStroke();
+    } else if (_pinch?.uses(event.pointer) ?? false) {
+      _pinch = null;
+      if (_fingers.length >= 2) {
+        _startPinch();
+      } else if (_zoom < 1.1) {
+        _fit();
+      }
+    }
+  }
+
+  void _onSignal(PointerSignalEvent event) {
+    final factor = switch (event) {
+      PointerScrollEvent() => exp(-event.scrollDelta.dy / 400),
+      PointerScaleEvent() => event.scale,
+      _ => null,
+    };
+    if (factor == null || _drawingFinger != null) return;
+    _backToFit.stop();
+    _show(
+      _zoom * factor,
+      _viewport.toPhoto(event.localPosition),
+      event.localPosition,
+    );
+  }
+
+  void _startPinch() {
+    final [a, b, ...] = _fingers.keys.toList();
+    final (focal, span) = _measure(a, b);
+    _pinch = _Pinch(
+      a: a,
+      b: b,
+      zoom: _zoom,
+      span: span,
+      photoPoint: _viewport.toPhoto(focal),
+    );
+  }
+
+  /// The middle of two fingers and how far apart they are.
+  (Offset, double) _measure(int a, int b) {
+    final first = _fingers[a]!, second = _fingers[b]!;
+    return ((first + second) / 2, max(1, (first - second).distance));
+  }
+
+  /// Zooms to [zoom] with [photoPoint] at [viewPoint], within limits.
+  void _show(double zoom, Offset photoPoint, Offset viewPoint) {
+    final maxZoom = GlassViewport.maxZoom(photo: _photo, view: _view);
+    setState(() {
+      _zoom = zoom.clamp(1, maxZoom);
+      _center = GlassViewport.zoomed(
+        photo: _photo,
+        view: _view,
+        zoom: _zoom,
+        photoPoint: photoPoint,
+        viewPoint: viewPoint,
+      ).toPhoto(_view.center(Offset.zero));
+    });
+  }
+
+  void _fit() {
+    _fitFrom = (zoom: _zoom, center: _center);
+    _backToFit.forward(from: 0);
+  }
+
+  void _onFitStep() {
+    setState(() {
+      _zoom = lerpDouble(_fitFrom.zoom, 1, _backToFit.value)!;
+      _center = Offset.lerp(_fitFrom.center, _photoCenter, _backToFit.value)!;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final viewport = GlassViewport.fit(
-          photo: widget.glass.photoSize,
-          view: constraints.biggest,
-        );
-        return Listener(
-          behavior: HitTestBehavior.opaque,
-          onPointerDown: (event) {
-            if (_drawingPointer != null) return;
-            _drawingPointer = event.pointer;
-            widget.glass.startStroke(viewport.toPhoto(event.localPosition));
-          },
-          onPointerMove: (event) {
-            if (event.pointer != _drawingPointer) return;
-            widget.glass.extendStroke(viewport.toPhoto(event.localPosition));
-          },
-          onPointerUp: (event) {
-            if (event.pointer != _drawingPointer) return;
-            _drawingPointer = null;
-            widget.glass.endStroke();
-          },
-          onPointerCancel: (event) {
-            if (event.pointer != _drawingPointer) return;
-            _drawingPointer = null;
-            widget.glass.cancelStroke();
-          },
-          child: RepaintBoundary(
-            child: CustomPaint(
-              size: Size.infinite,
-              painter: _GlassPainter(widget.glass, viewport),
+        _view = constraints.biggest;
+        // Squeezed to nothing by a tiny window, there is no scale to speak of.
+        if (_view.isEmpty) return const SizedBox.expand();
+        final viewport = _viewport;
+        widget.glass.viewScale = viewport.scale;
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            Listener(
+              behavior: HitTestBehavior.opaque,
+              onPointerDown: _onDown,
+              onPointerMove: _onMove,
+              onPointerUp: _onEnd,
+              onPointerCancel: _onEnd,
+              onPointerSignal: _onSignal,
+              child: RepaintBoundary(
+                child: CustomPaint(
+                  painter: _GlassPainter(widget.glass, viewport),
+                ),
+              ),
             ),
-          ),
+            if (_zoom > 1)
+              PositionedDirectional(
+                start: 8,
+                bottom: 8,
+                child: IconButton.filledTonal(
+                  tooltip: AppTexts.showWholePhoto,
+                  icon: const Icon(Icons.fit_screen),
+                  onPressed: _fit,
+                ),
+              ),
+          ],
         );
       },
     );
   }
+}
+
+/// Two fingers zooming and moving the photo, and how things were at the start.
+class _Pinch {
+  const _Pinch({
+    required this.a,
+    required this.b,
+    required this.zoom,
+    required this.span,
+    required this.photoPoint,
+  });
+
+  final int a;
+  final int b;
+  final double zoom;
+  final double span;
+
+  /// The photo pixel that stays between the fingers.
+  final Offset photoPoint;
+
+  bool uses(int pointer) => pointer == a || pointer == b;
 }
 
 class _GlassPainter extends CustomPainter {
@@ -100,8 +264,7 @@ class _GlassPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     canvas.clipRect(Offset.zero & size);
-    canvas.translate(viewport.offset.dx, viewport.offset.dy);
-    canvas.scale(viewport.scale);
+    viewport.applyTo(canvas);
     const GlassRenderer().paint(canvas, glass);
   }
 

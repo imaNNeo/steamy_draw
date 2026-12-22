@@ -16,6 +16,12 @@ class AppTexts {
   static const String brushSize = 'اندازه قلم';
   static const String fog = 'غلظت بخار';
 
+  static const String showWholePhoto = 'نمایش کامل عکس';
+
+  static const String shapeOriginal = 'اصلی';
+  static const String shapeSquare = 'مربع';
+  static const String shapeStory = 'استوری';
+
   static const String imageLoadFailed = 'تصویر باز نشد. دوباره امتحان کنید.';
   static const String saveFailed = 'ساخت تصویر انجام نشد. دوباره امتحان کنید.';
 }

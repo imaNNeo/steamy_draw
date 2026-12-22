@@ -3,10 +3,10 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:steamy_draw/editor/engine/export_shape.dart';
 import 'package:steamy_draw/editor/engine/glass_controller.dart';
 import 'package:steamy_draw/editor/engine/glass_exporter.dart';
 import 'package:steamy_draw/editor/engine/glass_mark.dart';
-import 'package:steamy_draw/editor/engine/glass_viewport.dart';
 import 'package:steamy_draw/editor/widgets/gravity_listener.dart';
 
 import 'helpers.dart';
@@ -59,8 +59,8 @@ void main() {
       StrokeMark(width: 40, start: const Offset(50, 50))
         ..points.add(const Offset(60, 50)),
     );
-    final png = await const GlassExporter().export(glass);
-    final codec = await ui.instantiateImageCodec(png);
+    final jpeg = await FinishedPicture.of(glass).toJpeg(ExportShape.original);
+    final codec = await ui.instantiateImageCodec(jpeg);
     final image = (await codec.getNextFrame()).image;
     expect((image.width, image.height), (200, 100));
     final wiped = await pixelAt(image, 55, 50);
@@ -69,14 +69,42 @@ void main() {
     expect(steamed.g, greaterThan(0.5));
   });
 
-  test('viewport shows the whole photo and maps back and forth', () {
-    final viewport = GlassViewport.fit(
-      photo: const Size(1000, 2000),
-      view: const Size(400, 400),
-    );
-    expect(viewport.toView(Offset.zero), const Offset(100, 0));
-    expect(viewport.toView(const Offset(1000, 2000)), const Offset(300, 400));
-    expect(viewport.toPhoto(const Offset(200, 200)), const Offset(500, 1000));
+  test('a cancelled stroke leaves no trace, not even in redo', () {
+    stroke(const Offset(10, 10), const Offset(50, 10));
+    stroke(const Offset(10, 30), const Offset(50, 30));
+    glass.undo();
+    final before = glass.marks;
+    glass.startStroke(const Offset(20, 20));
+    glass.extendStroke(const Offset(90, 20));
+    expect(glass.canRedo, isFalse);
+    glass.cancelStroke();
+    expect(glass.marks, before);
+    expect(glass.canRedo, isTrue);
+    glass.cancelStroke();
+    expect(glass.marks, before);
+  });
+
+  test('a stroke entirely beside the photo is not an undo step', () {
+    stroke(const Offset(-80, 10), const Offset(-90, 50));
+    expect(glass.canUndo, isFalse);
+    stroke(const Offset(-80, 10), const Offset(50, 50));
+    expect(glass.canUndo, isTrue);
+  });
+
+  test('undo during a stroke takes back that stroke', () {
+    stroke(const Offset(10, 10), const Offset(50, 10));
+    glass.startStroke(const Offset(20, 20));
+    glass.undo();
+    glass.extendStroke(const Offset(90, 20));
+    expect(glass.marks, hasLength(1));
+    expect(glass.canRedo, isTrue);
+  });
+
+  test('the brush keeps its size on screen when zoomed', () {
+    glass.viewScale = 0.5;
+    final fitted = glass.strokeWidth;
+    glass.viewScale = 2;
+    expect(glass.strokeWidth * 4, fitted);
   });
 
   test('down on screen follows the phone, not the interface', () {

@@ -20,6 +20,7 @@ class GlassController extends ChangeNotifier {
   SteamLook? _look;
   double _fog = 0.75;
   double _brushSize = 0.5;
+  StrokeMark? _stroke;
   Offset _gravity = const Offset(0, 1);
 
   Size get photoSize => Size(photo.width.toDouble(), photo.height.toDouble());
@@ -27,7 +28,7 @@ class GlassController extends ChangeNotifier {
   List<GlassMark> get marks => List.unmodifiable(_marks);
 
   bool get canUndo => _marks.isNotEmpty;
-  bool get canRedo => _undone.isNotEmpty;
+  bool get canRedo => _undone.isNotEmpty && _stroke == null;
 
   SteamLook? get look => _look;
   set look(SteamLook? value) {
@@ -49,9 +50,12 @@ class GlassController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Width of the next stroke in photo pixels.
-  double get strokeWidth =>
-      photoSize.shortestSide * ui.lerpDouble(0.02, 0.14, _brushSize)!;
+  /// Screen pixels per photo pixel, as the photo is shown now.
+  double viewScale = 1;
+
+  /// Width of the next stroke in photo pixels. Always a fingertip on screen, so
+  /// zooming in allows finer writing.
+  double get strokeWidth => ui.lerpDouble(8, 60, _brushSize)! / viewScale;
 
   /// Unit vector pointing down on the glass.
   Offset get gravity => _gravity;
@@ -64,38 +68,45 @@ class GlassController extends ChangeNotifier {
   // Drawing ------------------------------------------------------------------
 
   void startStroke(Offset point) {
-    _undone.clear();
-    _marks.add(StrokeMark(width: strokeWidth, start: point));
+    endStroke();
+    _marks.add(_stroke = StrokeMark(width: strokeWidth, start: point));
     notifyListeners();
   }
 
   void extendStroke(Offset point) {
-    final mark = _marks.lastOrNull;
-    if (mark is! StrokeMark) return;
-    if ((point - mark.points.last).distance < photoSize.shortestSide * 0.002) {
-      return;
-    }
-    mark.points.add(point);
+    final stroke = _stroke;
+    if (stroke == null) return;
+    if ((point - stroke.points.last).distance < stroke.width * 0.04) return;
+    stroke.points.add(point);
     notifyListeners();
   }
 
   void endStroke() {
-    final mark = _marks.lastOrNull;
-    if (mark is StrokeMark) {
-      startDripping(mark);
+    final stroke = _stroke;
+    if (stroke == null) return;
+    final touched = stroke.toPath().getBounds().inflate(stroke.width / 2);
+    if (!touched.overlaps(Offset.zero & photoSize)) {
+      // Entirely beside the photo: nothing to see, so nothing to undo.
+      cancelStroke();
+      return;
     }
+    _stroke = null;
+    _undone.clear();
+    startDripping(stroke);
+    notifyListeners();
   }
 
   /// Takes back the stroke in progress, as if it never happened.
   void cancelStroke() {
-    if (_marks.lastOrNull is StrokeMark) {
-      _marks.removeLast();
+    if (_marks.remove(_stroke)) {
+      _stroke = null;
       notifyListeners();
     }
   }
 
   /// Adds a finished [mark] in one step.
   void addMark(GlassMark mark) {
+    endStroke();
     _undone.clear();
     _marks.add(mark);
     startDripping(mark);
@@ -103,6 +114,7 @@ class GlassController extends ChangeNotifier {
   }
 
   void undo() {
+    endStroke();
     if (!canUndo) return;
     _undone.add(_marks.removeLast());
     notifyListeners();
@@ -116,6 +128,7 @@ class GlassController extends ChangeNotifier {
 
   /// Steams the whole glass up again.
   void clear() {
+    _stroke = null;
     _marks.clear();
     _undone.clear();
     notifyListeners();
@@ -134,14 +147,16 @@ class GlassController extends ChangeNotifier {
     for (var i = 1; i < sources.length; i++) {
       length += (sources[i] - sources[i - 1]).distance;
     }
+    // Fine lines, written while zoomed in, carry less water.
+    final water = (mark.dripOffset / (unit * 0.025)).clamp(0.15, 1.0);
     final count = min(7, 1 + (length / (unit * 0.35)).floor());
     for (var i = 0; i < count; i++) {
       final source = sources[_random.nextInt(sources.length)];
       mark.drops.add(
         Drop(
           start: source + _gravity * mark.dripOffset,
-          radius: unit * (0.006 + _random.nextDouble() * 0.008),
-          distanceLeft: unit * (0.08 + _random.nextDouble() * 0.5),
+          radius: water * unit * (0.006 + _random.nextDouble() * 0.008),
+          distanceLeft: water * unit * (0.08 + _random.nextDouble() * 0.5),
         )..pause = _random.nextDouble() * 1.2,
       );
     }
