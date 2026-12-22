@@ -8,13 +8,11 @@ import 'package:steamy_draw/data/entity/app_data_entity.dart';
 import 'package:steamy_draw/editor/engine/glass_controller.dart';
 import 'package:steamy_draw/editor/engine/glass_shaders.dart';
 import 'package:steamy_draw/editor/engine/steam_look.dart';
-import 'package:steamy_draw/editor/widgets/floating_styles.dart';
 import 'package:steamy_draw/editor/widgets/glass_canvas.dart';
 import 'package:steamy_draw/editor/widgets/gravity_listener.dart';
-import 'package:steamy_draw/resources.dart';
 import 'package:steamy_draw/utils/images.dart';
 
-/// A steamed up window to play with. A heart draws itself on it first.
+/// A steamed up window on which a heart draws itself, to show what the app does.
 class HomeGlass extends StatefulWidget {
   const HomeGlass({
     super.key,
@@ -64,7 +62,7 @@ class _HomeGlassState extends State<HomeGlass>
     }
     if (GlassShaders.ready == null) await GlassShaders.load();
     if (!mounted) return photo.dispose();
-    final glass = GlassController(photo: photo)..brushSize = 0.6;
+    final glass = GlassController(photo: photo);
     setState(() => _glass = glass);
     try {
       final look = await SteamLook.load(
@@ -88,12 +86,9 @@ class _HomeGlassState extends State<HomeGlass>
     _heart = [
       for (final point in heartIn(area)) corner + point / glass.viewScale,
     ];
-    // The line suits the size of the heart. Later ones are a fingertip wide.
-    final fingertip = glass.brushSize;
     glass
       ..brushSize = (area.shortestSide * 0.15 - 8) / 52
-      ..startStroke(_heart.first)
-      ..brushSize = fingertip;
+      ..startStroke(_heart.first);
     _drawn = 1;
     if (MediaQuery.disableAnimationsOf(context)) {
       _heart.skip(1).forEach(glass.extendStroke);
@@ -117,11 +112,6 @@ class _HomeGlassState extends State<HomeGlass>
     }
   }
 
-  /// The user takes over: the heart stays as far as it got.
-  void _onTouch(PointerDownEvent event) {
-    if (_finger.isActive) _finger.stop();
-  }
-
   @override
   Widget build(BuildContext context) {
     final glass = _glass;
@@ -130,40 +120,14 @@ class _HomeGlassState extends State<HomeGlass>
       duration: const Duration(milliseconds: 400),
       child: glass == null
           ? const SizedBox.expand()
-          : Listener(
-              onPointerDown: _onTouch,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  GravityListener(
-                    glass: glass,
-                    child: GlassCanvas(glass: glass, fill: true),
-                  ),
-                  SafeArea(
-                    minimum: const EdgeInsets.all(12),
-                    child: Align(
-                      alignment: AlignmentDirectional.topEnd,
-                      child: _steamUpButton(glass),
-                    ),
-                  ),
-                ],
+          : IgnorePointer(
+              child: GravityListener(
+                glass: glass,
+                child: GlassCanvas(glass: glass, fill: true),
               ),
             ),
     );
   }
-
-  /// Appears once the user has drawn something next to the heart.
-  Widget _steamUpButton(GlassController glass) => ListenableBuilder(
-    listenable: glass,
-    builder: (context, _) => glass.marks.length < 2
-        ? const SizedBox.shrink()
-        : IconButton(
-            tooltip: AppTexts.startOver,
-            style: FloatingStyles.round,
-            icon: const Icon(Icons.refresh),
-            onPressed: glass.clear,
-          ),
-  );
 }
 
 /// A heart as a finger draws it, from the notch round and back, as large as

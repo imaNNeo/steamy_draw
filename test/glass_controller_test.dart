@@ -3,7 +3,6 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:steamy_draw/editor/engine/export_shape.dart';
 import 'package:steamy_draw/editor/engine/glass_controller.dart';
 import 'package:steamy_draw/editor/engine/finished_picture.dart';
 import 'package:steamy_draw/editor/engine/glass_mark.dart';
@@ -59,7 +58,7 @@ void main() {
       StrokeMark(width: 40, start: const Offset(50, 50))
         ..points.add(const Offset(60, 50)),
     );
-    final jpeg = await FinishedPicture.of(glass).toJpeg(ExportShape.original);
+    final jpeg = await FinishedPicture.of(glass).toJpeg();
     final codec = await ui.instantiateImageCodec(jpeg);
     final image = (await codec.getNextFrame()).image;
     expect((image.width, image.height), (200, 100));

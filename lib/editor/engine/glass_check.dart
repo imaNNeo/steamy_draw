@@ -1,6 +1,5 @@
 import 'dart:ui';
 
-import 'package:steamy_draw/editor/engine/export_shape.dart';
 import 'package:steamy_draw/editor/engine/finished_picture.dart';
 import 'package:steamy_draw/editor/engine/glass_controller.dart';
 import 'package:steamy_draw/editor/engine/steam_look.dart';
@@ -21,7 +20,7 @@ Future<bool> canPaintGlass() async {
     ..startStroke(const Offset(4, 12))
     ..extendStroke(const Offset(44, 12));
   final finished = FinishedPicture.of(glass);
-  final image = await finished.render(ExportShape.original);
+  final image = await finished.render();
   final pixels = (await image.toByteData())!;
   int brightnessAt(int y) => pixels.getUint8((y * side + side ~/ 2) * 4 + 1);
   final works = brightnessAt(12) < 40 && brightnessAt(38) > 100;

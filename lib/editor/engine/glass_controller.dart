@@ -16,10 +16,10 @@ class Movement extends ChangeNotifier {
 
 /// The state of one steamy photo: what is drawn on it and what is running down.
 class GlassController extends ChangeNotifier {
-  GlassController({required this.photo, Random? random})
+  GlassController({required this._photo, Random? random})
     : _random = random ?? Random();
 
-  final ui.Image photo;
+  ui.Image _photo;
   final Random _random;
 
   /// Tells of the finger moving on and the water running. Only the glass needs
@@ -44,6 +44,7 @@ class GlassController extends ChangeNotifier {
   double _brushSize = 0.5;
   Offset _gravity = const Offset(0, 1);
 
+  ui.Image get photo => _photo;
   Size get photoSize => Size(photo.width.toDouble(), photo.height.toDouble());
 
   List<GlassMark> get marks => List.unmodifiable(_marks);
@@ -62,6 +63,74 @@ class GlassController extends ChangeNotifier {
 
   /// The steam of [look] over [photo], before anything is wiped.
   GlassBackdrop? get backdrop => _backdrop;
+
+  /// How large the drawing is now, compared to when it was made.
+  double _drawingScale = 1;
+
+  /// Puts another [photo] behind the glass, or the same one turned. [look]
+  /// takes the place of the steam that is there, which suited the old photo.
+  ///
+  /// The drawing stays upright and in the middle, at the size it was made in,
+  /// or smaller if that does not fit. The controller owns both pictures.
+  void changePhoto(ui.Image photo, {SteamLook? look}) {
+    endStroke();
+    cancelText();
+    final old = photoSize;
+    final oldPhoto = _photo, oldLook = _look;
+    _photo = photo;
+    _look = look;
+    _backdrop?.dispose();
+    _backdrop = look == null ? null : GlassBackdrop(photo: photo, look: look);
+    visibleArea = Offset.zero & photoSize;
+    _moveDrawing(old, photoSize);
+    notifyListeners();
+    oldLook?.dispose();
+    oldPhoto.dispose();
+  }
+
+  void _moveDrawing(Size from, Size to) {
+    final all = [
+      ..._marks,
+      ..._startedOver.expand((marks) => marks),
+      ..._undone.nonNulls,
+    ];
+    if (all.isEmpty) {
+      _drawingScale = 1;
+      return;
+    }
+    final oldMiddle = from.center(Offset.zero);
+    final middle = to.center(Offset.zero);
+    // How far the drawing reaches from the middle, at most to the edges.
+    var reachX = 0.0, reachY = 0.0;
+    for (final mark in all) {
+      final area = mark.bounds.intersect(Offset.zero & from);
+      if (area.isEmpty) continue;
+      reachX = max(
+        reachX,
+        max(oldMiddle.dx - area.left, area.right - oldMiddle.dx),
+      );
+      reachY = max(
+        reachY,
+        max(oldMiddle.dy - area.top, area.bottom - oldMiddle.dy),
+      );
+    }
+    final unit = to.shortestSide / from.shortestSide;
+    final scale = min(
+      unit / _drawingScale,
+      min(middle.dx / max(reachX, 1), middle.dy / max(reachY, 1)),
+    );
+    Offset place(Offset point) => middle + (point - oldMiddle) * scale;
+    GlassMark moved(GlassMark mark) => mark.moved(place, scale);
+
+    _drawingScale *= scale / unit;
+    _marks.setAll(0, _marks.map(moved).toList());
+    for (final marks in _startedOver) {
+      marks.setAll(0, marks.map(moved).toList());
+    }
+    _undone.setAll(0, [
+      for (final mark in _undone) mark == null ? null : moved(mark),
+    ]);
+  }
 
   /// How thick the steam is, 0 to 1.
   double get fog => _fog;

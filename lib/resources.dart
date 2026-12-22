@@ -3,10 +3,12 @@ import 'package:material_ui/material_ui.dart';
 class AppTexts {
   static const String appName = 'بخار روی عکس';
 
-  static const String homeTitle = 'روی شیشه بکش';
-  static const String homeMessage =
-      'همین حالا امتحان کن، یا عکس خودت را بیاور.';
-  static const String choosePhoto = 'انتخاب عکس';
+  static const String homeMessage = 'روی عکست بخار بنشان و با انگشت بنویس.';
+  static const String start = 'شروع';
+
+  static const String choosePhotoTitle = 'روی کدام عکس؟';
+  static const String gallery = 'گالری';
+  static const String orSample = 'یا با یکی از این‌ها امتحان کن';
   static const String samplePhoto = 'عکس نمونه';
   static const String camera = 'دوربین';
 
@@ -20,6 +22,9 @@ class AppTexts {
   static const String steam = 'بخار';
   static const String pen = 'قلم';
   static const String text = 'متن';
+  static const String photo = 'عکس';
+  static const String turnPhoto = 'چرخاندن';
+  static const String changePhoto = 'عوض کردن';
   static const String steamLoadFailed =
       'این بخار باز نشد. اینترنت را بررسی کنید و دوباره تلاش کنید.';
   static const String steamLoading = 'در حال باز شدن';
@@ -40,10 +45,6 @@ class AppTexts {
       'با یک انگشت جابه‌جا، با دو انگشت بزرگ یا کج کنید';
 
   static const String showWholePhoto = 'نمایش کامل عکس';
-
-  static const String shapeOriginal = 'اصلی';
-  static const String shapeSquare = 'مربع';
-  static const String shapeStory = 'استوری';
 
   static const String imageLoadFailed = 'تصویر باز نشد. دوباره تلاش کنید.';
   static const String saveFailed = 'ساخت تصویر انجام نشد. دوباره تلاش کنید.';

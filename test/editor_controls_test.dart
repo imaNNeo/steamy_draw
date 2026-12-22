@@ -115,6 +115,41 @@ void main() {
     await giveUpLoading(tester);
   });
 
+  testWidgets('the photo turns and the drawing stays', (tester) async {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    for (final channel in ['method', 'accelerometer']) {
+      messenger.setMockMethodCallHandler(
+        MethodChannel('dev.fluttercommunity.plus/sensors/$channel'),
+        (_) async => null,
+      );
+    }
+    await openEditor(tester);
+    await tester.drag(find.byType(GlassCanvas), const Offset(60, 20));
+    await settle(tester);
+    GlassCanvas canvas() => tester.widget(find.byType(GlassCanvas));
+    final glass = canvas().glass;
+    expect(glass.photoSize, const Size(300, 400));
+
+    await openSettings(tester);
+    await tester.tap(find.byTooltip(AppTexts.photo));
+    await settle(tester);
+    for (final turned in const [Size(400, 300), Size(300, 400)]) {
+      await tester.tap(find.text(AppTexts.turnPhoto));
+      for (var i = 0; i < 20 && glass.photoSize != turned; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        // Textures never decode here, so the steam is given up on.
+        await tester.pump(const Duration(seconds: 1));
+      }
+      await settle(tester);
+      expect(glass.photoSize, turned);
+      expect(glass.marks, hasLength(1));
+    }
+    expect(tester.takeException(), isNull);
+    await giveUpLoading(tester);
+  });
+
   for (final size in const [
     Size(280, 653),
     Size(320, 568),

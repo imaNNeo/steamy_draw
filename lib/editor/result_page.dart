@@ -1,6 +1,5 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:steamy_draw/editor/engine/export_shape.dart';
 import 'package:steamy_draw/editor/engine/finished_picture.dart';
 import 'package:steamy_draw/editor/sharing/picture_outlet.dart';
 import 'package:steamy_draw/editor/sharing/result_controller.dart';
@@ -8,7 +7,6 @@ import 'package:steamy_draw/editor/widgets/confirm_leave_dialog.dart';
 import 'package:steamy_draw/editor/widgets/floating_styles.dart';
 import 'package:steamy_draw/editor/widgets/result_actions.dart';
 import 'package:steamy_draw/editor/widgets/scroll_edge_fade.dart';
-import 'package:steamy_draw/editor/widgets/shape_picker.dart';
 import 'package:steamy_draw/resources.dart';
 
 /// Shows the finished picture and gets it out of the app.
@@ -28,14 +26,9 @@ class ResultPage extends StatefulWidget {
 }
 
 class _ResultPageState extends State<ResultPage> {
-  /// The files made so far. Each shape is saved and shared on its own.
-  final Map<ExportShape, ResultController> _results = {};
-  ExportShape _shape = ExportShape.original;
-  bool _making = false;
+  /// The finished file, or null while it is being made.
+  ResultController? _result;
   bool _failed = false;
-
-  /// The file in the chosen shape, or null while it is being made.
-  ResultController? get _result => _results[_shape];
 
   @override
   void initState() {
@@ -45,46 +38,30 @@ class _ResultPageState extends State<ResultPage> {
 
   @override
   void dispose() {
-    for (final result in _results.values) {
-      result.dispose();
-    }
+    _result?.dispose();
     widget.picture.dispose();
     super.dispose();
   }
 
-  /// Makes the chosen shape. One at a time: each needs a lot of memory.
   Future<void> _make() async {
-    if (_making) return;
-    _making = true;
-    while (mounted && _result == null && !_failed) {
-      final shape = _shape;
-      try {
-        final bytes = await widget.picture.toJpeg(shape);
-        if (mounted) {
-          setState(
-            () => _results[shape] = ResultController(
-              bytes: bytes,
-              outlet: widget.outlet,
-            ),
-          );
-        }
-      } catch (_) {
-        if (mounted && shape == _shape) setState(() => _failed = true);
-      }
+    try {
+      final bytes = await widget.picture.toJpeg();
+      if (!mounted) return;
+      setState(
+        () => _result = ResultController(bytes: bytes, outlet: widget.outlet),
+      );
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
     }
-    _making = false;
   }
 
-  void _choose(ExportShape shape) {
-    setState(() {
-      _shape = shape;
-      _failed = false;
-    });
+  void _tryAgain() {
+    setState(() => _failed = false);
     _make();
   }
 
   Future<void> _makeAnother() async {
-    if (!_results.values.any((result) => result.isKept)) {
+    if (!(_result?.isKept ?? false)) {
       final leave = await confirmLeave(
         context,
         title: AppTexts.notSavedTitle,
@@ -127,7 +104,7 @@ class _ResultPageState extends State<ResultPage> {
                   ? _Preview(bytes: result.picture.bytes)
                   : _failed
                   ? TextButton.icon(
-                      onPressed: () => _choose(_shape),
+                      onPressed: _tryAgain,
                       icon: const Icon(Icons.refresh),
                       label: const Text(AppTexts.saveFailed),
                     )
@@ -137,23 +114,9 @@ class _ResultPageState extends State<ResultPage> {
         ),
       ],
     );
-    final actions = Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        ShapePicker(
-          photoSize: widget.picture.size,
-          selected: _shape,
-          onSelected: _choose,
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
-          child: ResultActions(
-            key: ValueKey(_shape),
-            result: result,
-            onMakeAnother: _makeAnother,
-          ),
-        ),
-      ],
+    final actions = Padding(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+      child: ResultActions(result: result, onMakeAnother: _makeAnother),
     );
     return Theme(
       data: AppThemes.night,

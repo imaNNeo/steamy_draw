@@ -3,17 +3,14 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 import 'package:image/image.dart' as img;
-import 'package:steamy_draw/editor/engine/export_shape.dart';
 import 'package:steamy_draw/editor/engine/glass_controller.dart';
 import 'package:steamy_draw/editor/engine/glass_layers.dart';
 import 'package:steamy_draw/editor/engine/glass_renderer.dart';
-import 'package:steamy_draw/editor/engine/glass_viewport.dart';
 
-/// The glass frozen at one moment, ready to be saved in any [ExportShape].
+/// The glass frozen at one moment, ready to be saved.
 class FinishedPicture {
   FinishedPicture.of(GlassController glass)
     : size = glass.photoSize,
-      _photo = glass.photo.clone(),
       _glass = _record((canvas) {
         final layers = GlassLayers(glass);
         paintGlass(
@@ -29,12 +26,11 @@ class FinishedPicture {
       });
 
   final Size size;
-  final ui.Image _photo;
   final ui.Picture _glass;
 
-  /// The picture in [shape] as JPEG bytes.
-  Future<Uint8List> toJpeg(ExportShape shape) async {
-    final image = await render(shape);
+  /// The picture as JPEG bytes.
+  Future<Uint8List> toJpeg() async {
+    final image = await render();
     final ByteData pixels;
     final int width = image.width, height = image.height;
     try {
@@ -49,62 +45,11 @@ class FinishedPicture {
     ));
   }
 
-  /// The picture in [shape], uncompressed. The caller owns the image.
-  Future<ui.Image> render(ExportShape shape) async {
-    final frame = shape.frameFor(size);
-    final backdrop = frame == size ? null : await _blurredPhoto(frame);
-    final picture = _record((canvas) {
-      if (backdrop != null) {
-        paintImage(
-          canvas: canvas,
-          rect: Offset.zero & frame,
-          image: backdrop,
-          fit: BoxFit.fill,
-          filterQuality: FilterQuality.medium,
-        );
-      }
-      GlassViewport.fit(photo: size, view: frame).applyTo(canvas);
-      canvas.drawPicture(_glass);
-    });
-    try {
-      return await picture.toImage(frame.width.round(), frame.height.round());
-    } finally {
-      picture.dispose();
-      backdrop?.dispose();
-    }
-  }
+  /// The picture, uncompressed. The caller owns the image.
+  Future<ui.Image> render() =>
+      _glass.toImage(size.width.round(), size.height.round());
 
-  /// The photo blown up to cover [frame], blurred and a little darker. Kept
-  /// small, since blur has no detail to lose.
-  Future<ui.Image> _blurredPhoto(Size frame) async {
-    final small = frame * (320 / frame.longestSide);
-    final picture = _record((canvas) {
-      canvas.saveLayer(
-        null,
-        Paint()..imageFilter = ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-      );
-      paintImage(
-        canvas: canvas,
-        // Past the edges, so the blur has something to mix in there.
-        rect: (Offset.zero & small).inflate(36),
-        image: _photo,
-        fit: BoxFit.cover,
-        filterQuality: FilterQuality.medium,
-      );
-      canvas.restore();
-      canvas.drawColor(const Color(0x33000000), BlendMode.srcOver);
-    });
-    try {
-      return await picture.toImage(small.width.ceil(), small.height.ceil());
-    } finally {
-      picture.dispose();
-    }
-  }
-
-  void dispose() {
-    _photo.dispose();
-    _glass.dispose();
-  }
+  void dispose() => _glass.dispose();
 }
 
 ui.Picture _record(void Function(Canvas canvas) paint) {

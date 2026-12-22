@@ -10,6 +10,7 @@ import 'package:steamy_draw/editor/engine/finished_picture.dart';
 import 'package:steamy_draw/editor/engine/finger_text.dart';
 import 'package:steamy_draw/editor/engine/glass_controller.dart';
 import 'package:steamy_draw/editor/engine/glass_shaders.dart';
+import 'package:steamy_draw/editor/engine/photo_loader.dart';
 import 'package:steamy_draw/editor/engine/steam_look.dart';
 import 'package:steamy_draw/editor/engine/steam_previews.dart';
 import 'package:steamy_draw/editor/result_page.dart';
@@ -19,6 +20,7 @@ import 'package:steamy_draw/editor/widgets/editor_top_bar.dart';
 import 'package:steamy_draw/editor/widgets/glass_canvas.dart';
 import 'package:steamy_draw/editor/widgets/gravity_listener.dart';
 import 'package:steamy_draw/editor/widgets/photo_ambience.dart';
+import 'package:steamy_draw/editor/widgets/photo_sheet.dart';
 import 'package:steamy_draw/editor/widgets/placing_bar.dart';
 import 'package:steamy_draw/editor/widgets/settings_card.dart';
 import 'package:steamy_draw/editor/widgets/steam_strip.dart';
@@ -38,7 +40,7 @@ class EditorPage extends StatefulWidget {
 
 class _EditorPageState extends State<EditorPage> {
   late final GlassController _glass = GlassController(photo: widget.photo);
-  late final SteamPreviews _previews = SteamPreviews(widget.photo);
+  late SteamPreviews _previews = SteamPreviews(widget.photo);
   List<Steam> _steams = const [];
 
   /// Slug of the steam on its way. Until it is there, the old one stays.
@@ -51,6 +53,9 @@ class _EditorPageState extends State<EditorPage> {
   /// Whether a text is on its way from the sheet to the glass. A second tap on
   /// the sheet's button must not reach what is behind it.
   bool _isWriting = false;
+
+  /// Whether another photo is on its way behind the glass.
+  bool _isChangingPhoto = false;
 
   bool _settingsOpen = false;
   SettingsTab _tab = SettingsTab.steam;
@@ -81,10 +86,15 @@ class _EditorPageState extends State<EditorPage> {
     if (!mounted) return;
     setState(() => _steams = appData.steams);
     await _selectSteam(_steams.first);
-    // Those that show first should be there when the settings open.
+    await _preparePreviews();
+  }
+
+  /// Those that show first should be there when the settings open.
+  Future<void> _preparePreviews() async {
+    final previews = _previews;
     for (final steam in _steams.take(6)) {
-      if (!mounted) return;
-      await _previews.of(steam);
+      if (!mounted || previews != _previews) return;
+      await previews.of(steam);
     }
   }
 
@@ -114,6 +124,39 @@ class _EditorPageState extends State<EditorPage> {
       if (!mounted || _loadingSteam != steam.slug) return;
       setState(() => _loadingSteam = null);
       _showMessage(AppTexts.steamLoadFailed);
+    }
+  }
+
+  Future<void> _turnPhoto() => _changePhoto(() => turnPhoto(_glass.photo));
+
+  Future<void> _choosePhoto() => _changePhoto(() => choosePhoto(context));
+
+  /// Puts another photo behind the glass. The drawing and the steam stay.
+  Future<void> _changePhoto(Future<ui.Image?> Function() getPhoto) async {
+    if (_isChangingPhoto) return;
+    setState(() => _isChangingPhoto = true);
+    ui.Image? photo;
+    try {
+      photo = await getPhoto();
+      if (photo == null || !mounted) return;
+      final slug = _loadingSteam ?? _glass.look?.slug;
+      final steam = _steams.where((steam) => steam.slug == slug).firstOrNull;
+      final look = steam == null
+          ? null
+          : await SteamLook.load(steam, landscape: photo.width >= photo.height);
+      if (!mounted) return look?.dispose();
+      final previews = _previews;
+      _previews = SteamPreviews(photo);
+      _loadingSteam = null;
+      _glass.changePhoto(photo, look: look);
+      photo = null; // It is the glass's now.
+      previews.dispose();
+      _preparePreviews();
+    } catch (_) {
+      if (mounted) _showMessage(AppTexts.imageLoadFailed);
+    } finally {
+      photo?.dispose();
+      if (mounted) setState(() => _isChangingPhoto = false);
     }
   }
 
@@ -210,10 +253,11 @@ class _EditorPageState extends State<EditorPage> {
       body: Stack(
         fit: StackFit.expand,
         children: [
-          PhotoAmbience(photo: widget.photo),
+          PhotoAmbience(photo: _glass.photo),
           GravityListener(
             glass: _glass,
-            child: GlassCanvas(glass: _glass),
+            // Another photo starts out in full.
+            child: GlassCanvas(key: ObjectKey(_glass.photo), glass: _glass),
           ),
           // Painted apart from the glass, which changes in every frame.
           RepaintBoundary(child: _controls()),
@@ -236,7 +280,10 @@ class _EditorPageState extends State<EditorPage> {
             },
             child: child!,
           ),
-          child: AbsorbPointer(absorbing: _isWriting, child: page),
+          child: AbsorbPointer(
+            absorbing: _isWriting || _isChangingPhoto,
+            child: page,
+          ),
         ),
       ),
     );
@@ -284,6 +331,8 @@ class _EditorPageState extends State<EditorPage> {
       tab: _tab,
       onTab: (tab) => setState(() => _tab = tab),
       onWrite: _write,
+      onTurnPhoto: _turnPhoto,
+      onChangePhoto: _choosePhoto,
       steams: SteamStrip(
         steams: _steams,
         selected: _glass.look?.slug,

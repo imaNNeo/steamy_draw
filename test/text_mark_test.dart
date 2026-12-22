@@ -3,7 +3,6 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:steamy_draw/editor/engine/export_shape.dart';
 import 'package:steamy_draw/editor/engine/finger_text.dart';
 import 'package:steamy_draw/editor/engine/finished_picture.dart';
 import 'package:steamy_draw/editor/engine/glass_controller.dart';
@@ -231,8 +230,7 @@ void main() {
     addTearDown(layers.dispose);
 
     Future<void> expectSame(String when) async {
-      final exported = await FinishedPicture.of(glass)
-          .render(ExportShape.original);
+      final exported = await FinishedPicture.of(glass).render();
       final a = await bytesOf(exported);
       final b = await bytesOf(
         await drawnImage(
@@ -267,8 +265,7 @@ void main() {
     // Inside a letter the photo is untouched.
     final mark = glass.marks.single;
     final spot = mark.dripSources(down).first;
-    final exported = await FinishedPicture.of(glass)
-        .render(ExportShape.original);
+    final exported = await FinishedPicture.of(glass).render();
     final (x, y) = (spot.dx.round(), spot.dy.round());
     expect(await pixelAt(exported, x, y), await pixelAt(glass.photo, x, y));
   });

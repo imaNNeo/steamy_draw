@@ -37,6 +37,21 @@ Future<ui.Image> decodePhoto(Uint8List bytes) async {
   return _isJpeg(bytes) ? image : _onWhite(image);
 }
 
+/// [photo] turned a quarter clockwise. The caller owns both.
+Future<ui.Image> turnPhoto(ui.Image photo) async {
+  final recorder = ui.PictureRecorder();
+  ui.Canvas(recorder)
+    ..translate(photo.height.toDouble(), 0)
+    ..rotate(pi / 2)
+    ..drawImage(photo, ui.Offset.zero, ui.Paint());
+  final picture = recorder.endRecording();
+  try {
+    return await picture.toImage(photo.height, photo.width);
+  } finally {
+    picture.dispose();
+  }
+}
+
 bool _isJpeg(Uint8List bytes) =>
     bytes.length > 1 && bytes[0] == 0xFF && bytes[1] == 0xD8;
 

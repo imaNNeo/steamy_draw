@@ -6,7 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:steamy_draw/data/datasource/local/bundled_data_source.dart';
 import 'package:steamy_draw/editor/engine/glass_check.dart';
 import 'package:steamy_draw/editor/engine/glass_controller.dart';
-import 'package:steamy_draw/editor/engine/export_shape.dart';
 import 'package:steamy_draw/editor/engine/finished_picture.dart';
 import 'package:steamy_draw/editor/engine/glass_layers.dart';
 import 'package:steamy_draw/editor/engine/glass_renderer.dart';
@@ -96,7 +95,7 @@ void main() {
   );
 
   Future<ui.Image> export(GlassController glass) =>
-      FinishedPicture.of(glass).render(ExportShape.original);
+      FinishedPicture.of(glass).render();
 
   void stroke(GlassController glass, List<Offset> points) {
     glass.startStroke(points.first);

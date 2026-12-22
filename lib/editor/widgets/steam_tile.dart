@@ -46,9 +46,20 @@ class _SteamTileState extends State<SteamTile> {
     _loadPreview();
   }
 
+  @override
+  void didUpdateWidget(SteamTile old) {
+    super.didUpdateWidget(old);
+    if (widget.previews == old.previews) return;
+    // Those of the photo before are gone.
+    _preview = null;
+    _failed = false;
+    _loadPreview();
+  }
+
   Future<void> _loadPreview() async {
-    final preview = await widget.previews.of(widget.steam);
-    if (!mounted) return;
+    final previews = widget.previews;
+    final preview = await previews.of(widget.steam);
+    if (!mounted || previews != widget.previews) return;
     setState(() {
       _preview = preview;
       _failed = preview == null;

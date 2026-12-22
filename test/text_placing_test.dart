@@ -20,6 +20,8 @@ void main() {
     tab: SettingsTab.pen,
     onTab: (_) {},
     onWrite: () {},
+    onTurnPhoto: () {},
+    onChangePhoto: () {},
     steams: const SizedBox.shrink(),
   );
 
@@ -238,16 +240,10 @@ void main() {
         .onPressed;
     glass.addMark(StrokeMark(width: 40, start: const Offset(50, 50)));
     await tester.pump();
-    await tester.tap(find.text(AppTexts.startOver));
+    await tester.tap(find.byTooltip(AppTexts.startOver));
     await tester.pump();
     expect(glass.marks, isEmpty);
-    final startOver = tester.widget<FilledButton>(
-      find.ancestor(
-        of: find.text(AppTexts.startOver),
-        matching: find.bySubtype<FilledButton>(),
-      ),
-    );
-    expect(startOver.onPressed, isNull);
+    expect(action(Icons.refresh), isNull);
     await tester.tap(find.byTooltip(AppTexts.undo));
     await tester.pump();
     expect(glass.marks, hasLength(1));

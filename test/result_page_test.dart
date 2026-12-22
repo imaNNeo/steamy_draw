@@ -4,7 +4,6 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:steamy_draw/editor/engine/export_shape.dart';
 import 'package:steamy_draw/editor/engine/finished_picture.dart';
 import 'package:steamy_draw/editor/result_page.dart';
 import 'package:steamy_draw/editor/sharing/picture_file.dart';
@@ -19,18 +18,15 @@ Uint8List onePixel() => base64Decode(
 );
 
 class FakePicture implements FinishedPicture {
-  final Map<ExportShape, Uint8List> files = {
-    for (final shape in ExportShape.values) shape: onePixel(),
-  };
   Future<void> Function() onMake = () async {};
 
   @override
   Size get size => const Size(300, 400);
 
   @override
-  Future<Uint8List> toJpeg(ExportShape shape) async {
+  Future<Uint8List> toJpeg() async {
     await onMake();
-    return files[shape]!;
+    return onePixel();
   }
 
   @override
@@ -266,20 +262,6 @@ void main() {
     });
   }
 
-  testWidgets('each shape is saved on its own', (tester) async {
-    await open(tester);
-    await tap(tester, AppTexts.save);
-
-    await tap(tester, AppTexts.shapeSquare);
-    expect(find.text(AppTexts.savedInGallery), findsNothing);
-    await tap(tester, AppTexts.save);
-    expect(outlet.saved.last.bytes, same(picture.files[ExportShape.square]));
-
-    await tap(tester, AppTexts.shapeOriginal);
-    expect(find.text(AppTexts.saved), findsOneWidget);
-    expect(outlet.saved, hasLength(2));
-  });
-
   testWidgets('a picture that cannot be made can be tried again', (
     tester,
   ) async {
@@ -304,7 +286,6 @@ void main() {
       await tap(tester, AppTexts.share);
       expect(find.text(AppTexts.savedInsteadOfShared), findsOneWidget);
       for (final label in [
-        AppTexts.shapeOriginal,
         AppTexts.downloadAgain,
         AppTexts.saved,
         AppTexts.share,

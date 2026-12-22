@@ -3,10 +3,10 @@ import 'package:steamy_draw/editor/engine/glass_controller.dart';
 import 'package:steamy_draw/editor/widgets/floating_styles.dart';
 import 'package:steamy_draw/resources.dart';
 
-enum SettingsTab { steam, pen }
+enum SettingsTab { steam, pen, photo }
 
-/// What is in the settings card: the steam or the pen, with a row below to
-/// choose between them and to write a text.
+/// What is in the settings card: the steam, the pen or the photo, with a row
+/// below to choose between them and to write a text.
 class EditorSettings extends StatelessWidget {
   const EditorSettings({
     super.key,
@@ -14,6 +14,8 @@ class EditorSettings extends StatelessWidget {
     required this.tab,
     required this.onTab,
     required this.onWrite,
+    required this.onTurnPhoto,
+    required this.onChangePhoto,
     required this.steams,
   });
 
@@ -21,6 +23,8 @@ class EditorSettings extends StatelessWidget {
   final SettingsTab tab;
   final ValueChanged<SettingsTab> onTab;
   final VoidCallback onWrite;
+  final VoidCallback onTurnPhoto;
+  final VoidCallback onChangePhoto;
 
   /// The strip to choose a steam from.
   final Widget steams;
@@ -32,13 +36,14 @@ class EditorSettings extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // Both are there, so the card keeps its height.
+          // All are there, so the card keeps its height.
           Stack(
             alignment: Alignment.center,
             children: [
               for (final (its, child) in [
                 (SettingsTab.steam, _steam()),
                 (SettingsTab.pen, _pen()),
+                (SettingsTab.photo, _photo()),
               ])
                 Visibility(
                   visible: its == tab,
@@ -66,6 +71,12 @@ class EditorSettings extends StatelessWidget {
                 label: AppTexts.pen,
                 selected: tab == SettingsTab.pen,
                 onTap: () => onTab(SettingsTab.pen),
+              ),
+              _Choice(
+                icon: Icons.image_outlined,
+                label: AppTexts.photo,
+                selected: tab == SettingsTab.photo,
+                onTap: () => onTab(SettingsTab.photo),
               ),
               _Choice(
                 icon: Icons.text_fields,
@@ -100,29 +111,19 @@ class EditorSettings extends StatelessWidget {
     builder: (context, _) => Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            SizedBox.square(
-              dimension: 64,
-              child: Center(
-                child: Container(
-                  // As wide as the line will be.
-                  width: glass.strokeWidth * glass.viewScale,
-                  height: glass.strokeWidth * glass.viewScale,
-                  decoration: const BoxDecoration(
-                    color: AppColors.accent,
-                    shape: BoxShape.circle,
-                  ),
-                ),
+        SizedBox.square(
+          dimension: 64,
+          child: Center(
+            child: Container(
+              // As wide as the line will be.
+              width: glass.strokeWidth * glass.viewScale,
+              height: glass.strokeWidth * glass.viewScale,
+              decoration: const BoxDecoration(
+                color: AppColors.accent,
+                shape: BoxShape.circle,
               ),
             ),
-            FilledButton.tonalIcon(
-              icon: const Icon(Icons.refresh),
-              label: const Text(AppTexts.startOver),
-              onPressed: glass.marks.isNotEmpty ? glass.clear : null,
-            ),
-          ],
+          ),
         ),
         _LabelledSlider(
           label: AppTexts.brushSize,
@@ -130,6 +131,58 @@ class EditorSettings extends StatelessWidget {
           onChanged: (value) => glass.brushSize = value,
         ),
       ],
+    ),
+  );
+
+  Widget _photo() => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 8),
+    child: Row(
+      spacing: 8,
+      children: [
+        _BigButton(
+          icon: Icons.rotate_90_degrees_cw_outlined,
+          label: AppTexts.turnPhoto,
+          onPressed: onTurnPhoto,
+        ),
+        _BigButton(
+          icon: Icons.add_photo_alternate_outlined,
+          label: AppTexts.changePhoto,
+          onPressed: onChangePhoto,
+        ),
+      ],
+    ),
+  );
+}
+
+/// A large button with its name below the icon.
+class _BigButton extends StatelessWidget {
+  const _BigButton({
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => Expanded(
+    child: FilledButton.tonal(
+      style: FilledButton.styleFrom(
+        minimumSize: const Size(0, 96),
+        padding: const EdgeInsets.all(8),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      ),
+      onPressed: onPressed,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 6,
+          children: [Icon(icon, size: 28), Text(label)],
+        ),
+      ),
     ),
   );
 }
@@ -222,13 +275,15 @@ class _Choice extends StatelessWidget {
                 alignment: Alignment.center,
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
-                  child: Row(
-                    spacing: 6,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(icon, size: 20, color: color),
                       Text(
                         label,
                         style: TextStyle(
+                          fontSize: 12,
+                          height: 1.5,
                           color: color,
                           fontWeight: FontWeight.w700,
                         ),
