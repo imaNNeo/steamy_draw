@@ -65,7 +65,7 @@ class EditorToolbar extends StatelessWidget {
       IconButton(
         tooltip: AppTexts.startOver,
         icon: const Icon(Icons.refresh),
-        onPressed: glass.canUndo ? glass.clear : null,
+        onPressed: glass.marks.isNotEmpty ? glass.clear : null,
       ),
       IconButton(
         tooltip: AppTexts.writeText,
@@ -80,12 +80,21 @@ class EditorToolbar extends StatelessWidget {
       const SizedBox(width: 12),
       const Icon(Icons.brush, size: 20),
       Expanded(
-        child: Slider(
-          value: glass.brushSize,
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-          semanticFormatterCallback: (v) =>
-              '${AppTexts.brushSize} ${(v * 100).round()}',
-          onChanged: (value) => glass.brushSize = value,
+        // The room beside the track is that of the overlay. It belongs to the
+        // slider, unlike its padding, so all of the thumb can be touched.
+        child: SliderTheme(
+          data: const SliderThemeData(
+            overlayShape: RoundSliderOverlayShape(overlayRadius: 14),
+          ),
+          child: SizedBox(
+            height: 48,
+            child: Slider(
+              value: glass.brushSize,
+              semanticFormatterCallback: (v) =>
+                  '${AppTexts.brushSize} ${(v * 100).round()}',
+              onChanged: (value) => glass.brushSize = value,
+            ),
+          ),
         ),
       ),
     ],

@@ -84,6 +84,68 @@ void main() {
     expect(glass.marks, before);
   });
 
+  test('starting over is one undo step', () {
+    stroke(const Offset(10, 10), const Offset(50, 10));
+    stroke(const Offset(10, 30), const Offset(50, 30));
+    final first = glass.marks;
+    final drops = [for (final mark in first) ...mark.drops];
+    expect(drops, isNotEmpty);
+    glass.clear();
+    expect(glass.marks, isEmpty);
+    expect(glass.canRedo, isFalse);
+    glass.undo();
+    expect(glass.marks, first);
+    expect([for (final mark in glass.marks) ...mark.drops], drops);
+
+    glass.redo();
+    expect(glass.marks, isEmpty);
+    expect(glass.canRedo, isFalse);
+    stroke(const Offset(10, 60), const Offset(50, 60));
+    final second = glass.marks;
+    glass.clear();
+    for (final (marks, canRedo) in [
+      (second, true),
+      (const <GlassMark>[], true),
+      (first, true),
+      (first.take(1), true),
+      (const <GlassMark>[], true),
+    ]) {
+      glass.undo();
+      expect(glass.marks, marks);
+      expect(glass.canRedo, canRedo);
+    }
+    expect(glass.canUndo, isFalse);
+    for (final marks in [
+      first.take(1),
+      first,
+      const <GlassMark>[],
+      second,
+      const <GlassMark>[],
+    ]) {
+      glass.redo();
+      expect(glass.marks, marks);
+    }
+    expect(glass.canRedo, isFalse);
+  });
+
+  test('starting over with nothing drawn is no step', () {
+    stroke(const Offset(10, 10), const Offset(50, 10));
+    glass.undo();
+    glass.clear();
+    expect(glass.canUndo, isFalse);
+    expect(glass.canRedo, isTrue);
+  });
+
+  test('starting over in the middle of a stroke keeps it for undo', () {
+    stroke(const Offset(10, 10), const Offset(50, 10));
+    glass.startStroke(const Offset(20, 20));
+    glass.clear();
+    expect(glass.activeStroke, isNull);
+    expect(glass.marks, isEmpty);
+    glass.undo();
+    expect(glass.marks, hasLength(2));
+  });
+
   test('a stroke entirely beside the photo is not an undo step', () {
     stroke(const Offset(-80, 10), const Offset(-90, 50));
     expect(glass.canUndo, isFalse);

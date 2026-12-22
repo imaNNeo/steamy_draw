@@ -27,6 +27,20 @@ class _CountingRenderer extends GlassRenderer {
   }
 }
 
+/// Notes every mask blur that is drawn with, and draws nothing.
+class _BlurSpy implements Canvas {
+  final sigmas = <double>[];
+
+  @override
+  dynamic noSuchMethod(Invocation call) {
+    for (final paint in call.positionalArguments.whereType<Paint>()) {
+      if (paint.maskFilter case final blur?) {
+        sigmas.add(double.parse('$blur'.split(' ').last.replaceAll(')', '')));
+      }
+    }
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -69,7 +83,7 @@ void main() {
       drawnImage(
         glass.photo.width,
         glass.photo.height,
-        (canvas) => _renderer.paint(canvas, glass, cache: cache),
+        (canvas) => _renderer.paint(canvas, glass, scale: 1, cache: cache),
       );
 
   void stroke(GlassController glass, List<Offset> points) {
@@ -355,6 +369,10 @@ void main() {
       await expectSame('after redo with less fog');
       glass.clear();
       await expectSame('after clear');
+      glass.undo();
+      await expectSame('after undoing the clear');
+      await settle(cache);
+      await expectSame('saved again');
     });
   }
 
@@ -491,7 +509,7 @@ void main() {
     int cost() {
       renderer.drawn = 0;
       final recorder = ui.PictureRecorder();
-      renderer.paint(Canvas(recorder), glass, cache: cache);
+      renderer.paint(Canvas(recorder), glass, scale: 1, cache: cache);
       recorder.endRecording().dispose();
       return renderer.drawn;
     }
@@ -513,6 +531,59 @@ void main() {
       await cache.update(renderer);
     }
     await expectScreenIsExport(glass, cache, 'after undo');
+  });
+
+  test(
+    'starting over and undoing it, or many marks, costs only a few',
+    () async {
+      final glass = await glassOver(rainbow);
+      final cache = GlassCache(glass);
+      addTearDown(cache.dispose);
+      final renderer = _CountingRenderer();
+      int cost() {
+        renderer.drawn = 0;
+        final recorder = ui.PictureRecorder();
+        renderer.paint(Canvas(recorder), glass, scale: 1, cache: cache);
+        recorder.endRecording().dispose();
+        return renderer.drawn ~/ WipeMask.values.length;
+      }
+
+      for (var i = 0; i < 60; i++) {
+        final start = Offset(20 + i % 10 * 38, 20 + i ~/ 10 * 28);
+        stroke(glass, [start, start + const Offset(15, 10)]);
+        glass.marks.last.drops.clear();
+        await cache.update(renderer);
+      }
+      glass.clear();
+      await settle(cache);
+      expect(cost(), 0);
+      glass.undo();
+      // Up to 16 marks are painted, and at once saved again.
+      expect(cost(), lessThanOrEqualTo(32), reason: 'undoing the clear');
+      await settle(cache);
+      for (var i = 0; i < 17; i++) {
+        glass.undo();
+        expect(cost(), lessThanOrEqualTo(32), reason: 'undo $i');
+        await cache.update(renderer);
+      }
+      await expectScreenIsExport(glass, cache, 'after undo');
+    },
+  );
+
+  test('nothing is blurred so finely that Skia leaves it out', () async {
+    final glass = await glassOver(rainbow, scale: 3);
+    glass.viewScale = 6;
+    glass.brushSize = 0;
+    stroke(glass, const [Offset(180, 120), Offset(990, 90)]);
+    letWaterRest(glass);
+    for (final scale in [0.05, 0.3, 1.0, 4.0]) {
+      final spy = _BlurSpy();
+      _renderer.paint(spy, glass, scale: scale);
+      expect(spy.sigmas, isNotEmpty);
+      for (final sigma in spy.sigmas) {
+        expect(sigma * scale, greaterThan(0.35), reason: 'scale $scale');
+      }
+    }
   });
 
   test('an undo while the cache is still saving wins', () async {

@@ -219,7 +219,7 @@ class _EditorPageState extends State<EditorPage> {
     return ListenableBuilder(
       listenable: _glass,
       builder: (context, child) => PopScope(
-        canPop: !_glass.canUndo,
+        canPop: _glass.marks.isEmpty,
         onPopInvokedWithResult: (didPop, _) {
           if (!didPop) _confirmLeave();
         },

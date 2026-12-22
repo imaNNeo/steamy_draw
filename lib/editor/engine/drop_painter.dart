@@ -3,9 +3,17 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/painting.dart';
 import 'package:steamy_draw/editor/engine/glass_mark.dart';
+import 'package:steamy_draw/editor/engine/visible_blur.dart';
 
 /// Draws a bead of water: the world upside down in a dark-edged lens.
-void paintBead(Canvas canvas, Drop drop, ui.Image photo) {
+///
+/// [scale] is how many real pixels one photo pixel takes.
+void paintBead(
+  Canvas canvas,
+  Drop drop,
+  ui.Image photo, {
+  required double scale,
+}) {
   final r = drop.radius;
   canvas.save();
   canvas.translate(drop.head.dx, drop.head.dy);
@@ -16,7 +24,7 @@ void paintBead(Canvas canvas, Drop drop, ui.Image photo) {
     shape.shift(Offset(0, r * 0.28)),
     Paint()
       ..color = const Color(0x59000000)
-      ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * 0.22),
+      ..maskFilter = visibleBlur(r * 0.22, scale: scale),
   );
 
   canvas.save();
@@ -62,7 +70,7 @@ void paintBead(Canvas canvas, Drop drop, ui.Image photo) {
     ),
     Paint()
       ..color = const Color(0xE6FFFFFF)
-      ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * 0.08),
+      ..maskFilter = visibleBlur(r * 0.08, scale: scale),
   );
   canvas.restore();
 }

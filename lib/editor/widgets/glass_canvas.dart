@@ -219,7 +219,12 @@ class _GlassCanvasState extends State<GlassCanvas>
               onPointerSignal: _onSignal,
               child: RepaintBoundary(
                 child: CustomPaint(
-                  painter: _GlassPainter(widget.glass, viewport, _cache),
+                  painter: _GlassPainter(
+                    widget.glass,
+                    viewport,
+                    MediaQuery.devicePixelRatioOf(context),
+                    _cache,
+                  ),
                 ),
               ),
             ),
@@ -268,20 +273,29 @@ class _Pinch {
 }
 
 class _GlassPainter extends CustomPainter {
-  _GlassPainter(this.glass, this.viewport, this.cache) : super(repaint: glass);
+  _GlassPainter(this.glass, this.viewport, this.pixelRatio, this.cache)
+    : super(repaint: glass);
 
   final GlassController glass;
   final GlassViewport viewport;
+  final double pixelRatio;
   final GlassCache cache;
 
   @override
   void paint(Canvas canvas, Size size) {
     canvas.clipRect(Offset.zero & size);
     viewport.applyTo(canvas);
-    const GlassRenderer().paint(canvas, glass, cache: cache);
+    const GlassRenderer().paint(
+      canvas,
+      glass,
+      scale: viewport.scale * pixelRatio,
+      cache: cache,
+    );
   }
 
   @override
   bool shouldRepaint(_GlassPainter oldDelegate) =>
-      oldDelegate.glass != glass || oldDelegate.viewport != viewport;
+      oldDelegate.glass != glass ||
+      oldDelegate.viewport != viewport ||
+      oldDelegate.pixelRatio != pixelRatio;
 }

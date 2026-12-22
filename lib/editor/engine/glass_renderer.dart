@@ -7,6 +7,7 @@ import 'package:steamy_draw/editor/engine/glass_cache.dart';
 import 'package:steamy_draw/editor/engine/glass_controller.dart';
 import 'package:steamy_draw/editor/engine/glass_mark.dart';
 import 'package:steamy_draw/editor/engine/glass_noise.dart';
+import 'package:steamy_draw/editor/engine/visible_blur.dart';
 
 /// Paints the steamy glass in photo pixels, for both the screen and the export.
 class GlassRenderer {
@@ -15,9 +16,16 @@ class GlassRenderer {
   /// Widest rim of water beside a line, as a share of its thickness.
   static const _rimShare = 0.1;
 
+  /// [scale] is how many real pixels one photo pixel takes.
+  ///
   /// The screen passes a [cache] to stay fast. The export does without, and
   /// gets every detail at full resolution.
-  void paint(Canvas canvas, GlassController glass, {GlassCache? cache}) {
+  void paint(
+    Canvas canvas,
+    GlassController glass, {
+    required double scale,
+    GlassCache? cache,
+  }) {
     cache?.update(this);
     final bounds = Offset.zero & glass.photoSize;
     canvas.save();
@@ -30,11 +38,11 @@ class GlassRenderer {
     if (glass.backdrop != null) {
       canvas.saveLayer(bounds, Paint());
       _paintSteam(canvas, bounds, glass, cache);
-      _wipe(canvas, bounds, glass, cache);
+      _wipe(canvas, bounds, glass, scale, cache);
       canvas.restore();
     }
     _paintSaved(canvas, bounds, cache?.beads);
-    paintBeads(canvas, glass, only: _notIn(cache));
+    paintBeads(canvas, glass, scale: scale, only: _notIn(cache));
     canvas.restore();
   }
 
@@ -60,6 +68,7 @@ class GlassRenderer {
     Canvas canvas,
     Rect bounds,
     GlassController glass,
+    double scale,
     GlassCache? cache,
   ) {
     final masks = cache?.masks;
@@ -74,7 +83,7 @@ class GlassRenderer {
         canvas.saveLayer(bounds, paint);
         canvas.drawRect(bounds, Paint());
         _paintSaved(canvas, bounds, masks);
-        paintMasks(canvas, glass, [mask], only: isLive);
+        paintMasks(canvas, glass, [mask], scale: scale, only: isLive);
         canvas.restore();
       } else {
         _paintSaved(canvas, bounds, masks, paint);
@@ -107,6 +116,7 @@ class GlassRenderer {
     Canvas canvas,
     GlassController glass,
     List<WipeMask> masks, {
+    required double scale,
     required bool Function(Object piece) only,
   }) {
     final unit = glass.photoSize.shortestSide;
@@ -123,6 +133,7 @@ class GlassRenderer {
           canvas,
           area,
           min(thickness * 0.15, unit * 0.011),
+          scale,
           unit * 0.2,
           mask,
           draw,
@@ -152,16 +163,20 @@ class GlassRenderer {
   /// Adds what [draw] draws to [mask], with a soft, slightly eaten away edge.
   ///
   /// The shape is blurred, thinned by clouds and then sharpened again: inside
-  /// it stays solid, while the border moves with the clouds.
+  /// it stays solid, while the border moves with the clouds. A hairline that
+  /// needs more blur than its [softness] is spared the clouds, or little of it
+  /// would be left.
   void _paintWetEdged(
     Canvas canvas,
     Rect area,
     double softness,
+    double scale,
     double cloudSize,
     WipeMask mask,
     void Function(Canvas canvas, Paint paint) draw,
   ) {
-    final reach = area.inflate(softness * 3);
+    final sigma = visibleSigma(softness, scale: scale);
+    final reach = area.inflate(sigma * 3);
     canvas.saveLayer(
       reach,
       Paint()
@@ -170,17 +185,17 @@ class GlassRenderer {
     );
     draw(
       canvas,
-      Paint()..maskFilter = MaskFilter.blur(BlurStyle.normal, softness),
+      Paint()..maskFilter = MaskFilter.blur(BlurStyle.normal, sigma),
     );
     canvas.drawRect(
       reach,
       Paint()
         ..shader = cloudShader(cloudSize)
-        ..colorFilter = const ColorFilter.matrix([
+        ..colorFilter = ColorFilter.matrix([
           ...[0, 0, 0, 0, 0],
           ...[0, 0, 0, 0, 0],
           ...[0, 0, 0, 0, 0],
-          ...[0.42, 0, 0, 0, 0],
+          ...[0.42 * softness / sigma, 0, 0, 0, 0],
         ])
         ..blendMode = BlendMode.dstOut,
     );
@@ -208,11 +223,12 @@ class GlassRenderer {
   void paintBeads(
     Canvas canvas,
     GlassController glass, {
+    required double scale,
     required bool Function(Object piece) only,
   }) {
     for (final mark in glass.marks) {
       for (final drop in mark.drops.where(only)) {
-        paintBead(canvas, drop, glass.photo);
+        paintBead(canvas, drop, glass.photo, scale: scale);
       }
     }
   }

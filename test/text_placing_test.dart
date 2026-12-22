@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:steamy_draw/editor/engine/finger_text.dart';
 import 'package:steamy_draw/editor/engine/glass_controller.dart';
+import 'package:steamy_draw/editor/engine/glass_mark.dart';
 import 'package:steamy_draw/editor/widgets/editor_toolbar.dart';
 import 'package:steamy_draw/editor/widgets/glass_canvas.dart';
 import 'package:steamy_draw/editor/widgets/text_sheet.dart';
@@ -156,6 +157,81 @@ void main() {
       expect(slider.width, greaterThanOrEqualTo(120), reason: '$width');
       expect(slider.height, greaterThanOrEqualTo(48));
     }
+  });
+
+  testWidgets('all of the brush thumb can be dragged at both ends', (
+    tester,
+  ) async {
+    final photo = await tester.runAsync(
+      () => solidImage(400, 300, const Color(0xFFFF0000)),
+    );
+    final glass = GlassController(photo: photo!);
+    addTearDown(glass.dispose);
+    addTearDown(tester.view.reset);
+    tester.view.devicePixelRatio = 1;
+    for (final width in [280.0, 360.0, 640.0]) {
+      tester.view.physicalSize = Size(width, 600);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: EditorToolbar(
+              glass: glass,
+              onWrite: () {},
+              onKeepText: () {},
+            ),
+          ),
+        ),
+      );
+      final slider = tester.getRect(find.byType(Slider));
+      for (final (end, inwards) in [(0.0, 1.0), (1.0, -1.0)]) {
+        final thumb = end == 0
+            ? slider.centerLeft + const Offset(14, 0)
+            : slider.centerRight - const Offset(14, 0);
+        for (final grip in [-9.0, 0.0, 9.0]) {
+          glass.brushSize = end;
+          await tester.pump();
+          await tester.dragFrom(
+            thumb + Offset(grip, 0),
+            Offset(inwards * 60, 0),
+          );
+          await tester.pump();
+          expect(
+            (glass.brushSize - end).abs(),
+            greaterThan(0.1),
+            reason: 'width $width, end $end, grip $grip',
+          );
+        }
+      }
+    }
+  });
+
+  testWidgets('starting over can be taken back in the toolbar', (tester) async {
+    final photo = await tester.runAsync(
+      () => solidImage(400, 300, const Color(0xFFFF0000)),
+    );
+    final glass = GlassController(photo: photo!);
+    addTearDown(glass.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: EditorToolbar(glass: glass, onWrite: () {}, onKeepText: () {}),
+        ),
+      ),
+    );
+    VoidCallback? action(IconData icon) => tester
+        .widget<IconButton>(find.widgetWithIcon(IconButton, icon))
+        .onPressed;
+    glass.addMark(StrokeMark(width: 40, start: const Offset(50, 50)));
+    await tester.pump();
+    await tester.tap(find.byTooltip(AppTexts.startOver));
+    await tester.pump();
+    expect(glass.marks, isEmpty);
+    expect(action(Icons.refresh), isNull);
+    await tester.tap(find.byTooltip(AppTexts.undo));
+    await tester.pump();
+    expect(glass.marks, hasLength(1));
+    expect(action(Icons.undo), isNotNull);
+    expect(action(Icons.redo), isNotNull);
   });
 
   group('placing', () {

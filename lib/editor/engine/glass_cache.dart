@@ -17,8 +17,10 @@ class GlassCache {
 
   static const _longSide = 2048.0;
 
-  /// How many marks the checkpoint stays behind, and how many it moves on by.
+  /// How many marks a checkpoint stays behind, and how many until the next.
   static const _undoReserve = 8;
+
+  static const _keptCheckpoints = 2;
 
   final GlassController _glass;
 
@@ -29,7 +31,11 @@ class GlassCache {
 
   _SavedMarks? _latest;
 
-  /// All but the last few marks, so that an undo need not start over.
+  /// All but the last few marks, so that an undo need not start over. Oldest
+  /// first, and kept while undone, because a redo may need them again.
+  final List<_SavedMarks> _checkpoints = [];
+
+  /// The newest of [_checkpoints] that shows only what is on the glass.
   _SavedMarks? _checkpoint;
   bool _savingMarks = false;
 
@@ -70,7 +76,7 @@ class GlassCache {
     if (backdrop == null || _steam != null || _savingSteam) return;
     _savingSteam = true;
     try {
-      final image = await _draw((canvas) => backdrop.paint(canvas, fog));
+      final image = await _draw((canvas, _) => backdrop.paint(canvas, fog));
       if (_disposed || _steamBackdrop != backdrop || _steamFog != fog) {
         image.dispose();
       } else {
@@ -100,11 +106,9 @@ class GlassCache {
       latest.dispose();
       _latest = null;
     }
-    if (_checkpoint case final checkpoint?
-        when !settled.containsAll(checkpoint.pieces)) {
-      checkpoint.dispose();
-      _checkpoint = null;
-    }
+    _checkpoint = _checkpoints
+        .where((checkpoint) => settled.containsAll(checkpoint.pieces))
+        .lastOrNull;
   }
 
   Set<Object> _settledIn(Iterable<GlassMark> marks) => Set.identity()
@@ -132,27 +136,30 @@ class GlassCache {
     // Both are recorded before anything is awaited, so an undo in the meantime
     // can neither change them nor dispose of what they are made from.
     final [masks, beads] = await Future.wait([
-      _draw((canvas) {
+      _draw((canvas, scale) {
         canvas.drawPaint(Paint());
         _drawSaved(canvas, from?.masks);
         renderer.paintMasks(
           canvas,
           _glass,
           WipeMask.values,
+          scale: scale,
           only: added.contains,
         );
       }),
-      _draw((canvas) {
+      _draw((canvas, scale) {
         _drawSaved(canvas, from?.beads);
-        renderer.paintBeads(canvas, _glass, only: added.contains);
+        renderer.paintBeads(canvas, _glass, scale: scale, only: added.contains);
       }),
     ], cleanUp: (image) => image.dispose());
     final saved = _SavedMarks({...?from?.pieces, ...added}, masks, beads);
     if (_disposed || !_settledIn(_glass.marks).containsAll(saved.pieces)) {
       saved.dispose();
     } else if (moveCheckpoint) {
-      _checkpoint?.dispose();
-      _checkpoint = saved;
+      _checkpoints.add(_checkpoint = saved);
+      if (_checkpoints.length > _keptCheckpoints) {
+        _checkpoints.removeAt(0).dispose();
+      }
     } else {
       _latest?.dispose();
       _latest = saved;
@@ -171,8 +178,11 @@ class GlassCache {
     canvas.restore();
   }
 
-  /// [paint] works in photo pixels, whatever size the picture gets.
-  Future<ui.Image> _draw(void Function(Canvas canvas) paint) async {
+  /// [paint] works in photo pixels, whatever size the picture gets. One of
+  /// them takes `scale` real ones.
+  Future<ui.Image> _draw(
+    void Function(Canvas canvas, double scale) paint,
+  ) async {
     final size = _glass.photoSize;
     final scale = _longSide / size.longestSide;
     final width = max(1, (size.width * scale).round());
@@ -180,7 +190,7 @@ class GlassCache {
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder);
     canvas.scale(width / size.width, height / size.height);
-    paint(canvas);
+    paint(canvas, scale);
     final picture = recorder.endRecording();
     try {
       return await picture.toImage(width, height);
@@ -193,7 +203,9 @@ class GlassCache {
     _disposed = true;
     _steam?.dispose();
     _latest?.dispose();
-    _checkpoint?.dispose();
+    for (final checkpoint in _checkpoints) {
+      checkpoint.dispose();
+    }
   }
 }
 

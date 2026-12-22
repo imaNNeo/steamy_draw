@@ -15,11 +15,23 @@ class FinishedPicture {
     GlassRenderer renderer = const GlassRenderer(),
   }) : size = glass.photoSize,
        _photo = glass.photo.clone(),
-       _glass = _record((canvas) => renderer.paint(canvas, glass));
+       _glass = {
+         for (final shape in ExportShape.values)
+           shape: _record(
+             (canvas) => renderer.paint(
+               canvas,
+               glass,
+               scale: _placeIn(shape, glass.photoSize).scale,
+             ),
+           ),
+       };
+
+  static GlassViewport _placeIn(ExportShape shape, Size photo) =>
+      GlassViewport.fit(photo: photo, view: shape.frameFor(photo));
 
   final Size size;
   final ui.Image _photo;
-  final ui.Picture _glass;
+  final Map<ExportShape, ui.Picture> _glass;
 
   /// The picture in [shape] as JPEG bytes.
   Future<Uint8List> toJpeg(ExportShape shape) async {
@@ -52,8 +64,8 @@ class FinishedPicture {
           filterQuality: FilterQuality.medium,
         );
       }
-      GlassViewport.fit(photo: size, view: frame).applyTo(canvas);
-      canvas.drawPicture(_glass);
+      _placeIn(shape, size).applyTo(canvas);
+      canvas.drawPicture(_glass[shape]!);
     });
     try {
       return await picture.toImage(frame.width.round(), frame.height.round());
@@ -92,7 +104,9 @@ class FinishedPicture {
 
   void dispose() {
     _photo.dispose();
-    _glass.dispose();
+    for (final picture in _glass.values) {
+      picture.dispose();
+    }
   }
 }
 

@@ -205,6 +205,20 @@ void main() {
     expect(await TextShape.write(' ', FingerFont.mikhak, screen: screen), null);
   });
 
+  test('starting over drops a text being placed, and undo keeps out', () async {
+    glass.addMark(StrokeMark(width: 40, start: const Offset(50, 50)));
+    final drawn = glass.marks;
+    glass.draftText(await write('سارا'));
+    glass.clear();
+    expect(glass.textDraft, isNull);
+    expect(glass.marks, isEmpty);
+    glass.draftText(await write('سارا'));
+    glass.undo();
+    expect(glass.marks, isEmpty);
+    glass.undo();
+    expect(glass.marks, drawn);
+  });
+
   test('the screen shows what gets exported', () async {
     glass
       ..look = await beadedLook()
@@ -224,7 +238,7 @@ void main() {
         await drawnImage(
           900,
           1200,
-          (canvas) => renderer.paint(canvas, glass, cache: cache),
+          (canvas) => renderer.paint(canvas, glass, scale: 1, cache: cache),
         ),
       );
       var sum = 0;

@@ -17,7 +17,13 @@ class GlassController extends ChangeNotifier {
   final Random _random;
 
   final List<GlassMark> _marks = [];
-  final List<GlassMark> _undone = [];
+
+  /// The drawings that were started over from. Starting over leaves the glass
+  /// empty, so with nothing left to undo on it, that is the last step taken.
+  final List<List<GlassMark>> _startedOver = [];
+
+  /// What a redo puts back, last undone last. Null is starting over.
+  final List<GlassMark?> _undone = [];
 
   StrokeMark? _activeStroke;
   TextMark? _textDraft;
@@ -32,7 +38,7 @@ class GlassController extends ChangeNotifier {
 
   List<GlassMark> get marks => List.unmodifiable(_marks);
 
-  bool get canUndo => _marks.isNotEmpty;
+  bool get canUndo => _marks.isNotEmpty || _startedOver.isNotEmpty;
   bool get canRedo =>
       _undone.isNotEmpty && _activeStroke == null && _textDraft == null;
 
@@ -187,23 +193,38 @@ class GlassController extends ChangeNotifier {
     endStroke();
     if (_textDraft != null) return cancelText();
     if (!canUndo) return;
-    _undone.add(_marks.removeLast());
+    if (_marks.isEmpty) {
+      _marks.addAll(_startedOver.removeLast());
+      _undone.add(null);
+    } else {
+      _undone.add(_marks.removeLast());
+    }
     notifyListeners();
   }
 
   void redo() {
     if (!canRedo) return;
-    _marks.add(_undone.removeLast());
+    if (_undone.removeLast() case final mark?) {
+      _marks.add(mark);
+    } else {
+      _steamUp();
+    }
     notifyListeners();
   }
 
-  /// Steams the whole glass up again.
+  /// Steams the whole glass up again, as one undo step.
   void clear() {
-    _activeStroke = null;
-    _textDraft = null;
-    _marks.clear();
+    endStroke();
+    cancelText();
+    if (_marks.isEmpty) return;
     _undone.clear();
+    _steamUp();
     notifyListeners();
+  }
+
+  void _steamUp() {
+    _startedOver.add([..._marks]);
+    _marks.clear();
   }
 
   // Water --------------------------------------------------------------------
