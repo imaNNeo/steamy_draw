@@ -675,7 +675,8 @@ void main() {
 
   test('a phone without shaders still gets steam to wipe', () async {
     expect(await canPaintGlass(), isTrue);
-    final photo = await solidImage(400, 300, const Color(0xFF000000));
+    const blue = Color(0xFF2040A0);
+    final photo = await solidImage(400, 300, blue);
     final glass = GlassController(photo: photo)..look = await beadedLook();
     addTearDown(glass.dispose);
     glass.startStroke(const Offset(100, 150));
@@ -693,7 +694,35 @@ void main() {
         scale: 1,
       ),
     );
-    expect((await pixelAt(image, 200, 150)).g, lessThan(0.02));
-    expect((await pixelAt(image, 200, 20)).g, greaterThan(0.3));
+    expect(await pixelAt(image, 200, 150), blue);
+    expect((await pixelAt(image, 200, 20)).g, greaterThan(0.4));
+  });
+
+  test('two lines close together leave no hard cut between them', () async {
+    for (final gap in [1.0, 1.05, 1.1, 1.2]) {
+      final glass = await glassOver(
+        (canvas) => canvas.drawColor(const Color(0xFF808080), BlendMode.src),
+        look: const SteamLook(slug: 'plain'),
+        scale: 3,
+      );
+      final width = glass.strokeWidth;
+      for (final y in [400.0, 400 + width * gap]) {
+        stroke(glass, [Offset(200, y), Offset(900, y)]);
+      }
+      for (final mark in glass.marks) {
+        mark.drops.clear();
+      }
+      final image = await export(glass);
+      final bytes = await bytesOf(image);
+      final row = image.width * 4;
+      var hardest = 0;
+      for (var y = 400; y < 400 + width * gap; y++) {
+        for (var x = 300; x < 800; x++) {
+          final i = y * row + x * 4;
+          hardest = max(hardest, (bytes[i] - bytes[i + row]).abs());
+        }
+      }
+      expect(hardest, lessThan(40), reason: '$gap');
+    }
   });
 }

@@ -92,12 +92,11 @@ void _paintImage(Canvas canvas, ui.Image image, Rect place) =>
 void _paintPlainSteam(Canvas canvas, Rect part, ui.Image steam, ui.Image mask) {
   canvas.saveLayer(part, Paint());
   _paintImage(canvas, steam, part);
-  canvas.drawImageRect(
-    mask,
-    wholeOf(mask),
+  // The mask gets a layer of its own. On an image, Impeller ignores the colour
+  // filter once there is a blend mode as well.
+  canvas.saveLayer(
     part,
     Paint()
-      ..filterQuality = FilterQuality.low
       ..blendMode = BlendMode.dstOut
       // The mask is white on black, and soft.
       ..colorFilter = const ColorFilter.matrix([
@@ -107,5 +106,7 @@ void _paintPlainSteam(Canvas canvas, Rect part, ui.Image steam, ui.Image mask) {
         ...[2.6, 0, 0, 0, -0.8 * 255],
       ]),
   );
+  _paintImage(canvas, mask, part);
+  canvas.restore();
   canvas.restore();
 }

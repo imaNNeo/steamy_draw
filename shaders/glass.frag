@@ -44,7 +44,9 @@ vec4 border(vec4 steam, float value, vec2 p, vec2 uv) {
   vec2 rise = vec2(
       wiped(uv + vec2(uAside.x, 0.0)) - wiped(uv - vec2(uAside.x, 0.0)),
       wiped(uv + vec2(0.0, uAside.y)) - wiped(uv - vec2(0.0, uAside.y)));
-  float down = dot(rise, kDown) / max(length(rise), 0.004);
+  // Between two lines close together the mask is nearly flat, and there the
+  // rims fade out. Otherwise light would meet dark in a hard cut.
+  float down = dot(rise, kDown) / max(length(rise), 0.08);
   float shade = 0.35 * beyond(edge, value + kRim * max(down, 0.0));
   float light = 0.47 * beyond(edge, value + kRim * max(-down, 0.0));
 

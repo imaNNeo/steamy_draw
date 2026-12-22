@@ -31,7 +31,7 @@ class GlassLayers {
   final WipeMask _mask;
 
   ui.Image? _steam;
-  (GlassBackdrop, double, Rect, (int, int))? _steamIsOf;
+  (GlassBackdrop, double, Rect, (int, int), GlassShaders?)? _steamIsOf;
 
   ui.Image? _beadView;
 
@@ -44,7 +44,7 @@ class GlassLayers {
     required bool forSaving,
   }) {
     final size = _sizeOf(part, scale, forSaving ? _mostSaved : _mostSteam);
-    final isOf = (backdrop, _glass.fog, part, size);
+    final isOf = (backdrop, _glass.fog, part, size, shaders);
     if (_steam case final steam? when _steamIsOf == isOf) return steam;
     _steam?.dispose();
     _steamIsOf = isOf;
