@@ -32,7 +32,9 @@ class _EditorPageState extends State<EditorPage> {
   late final GlassController _glass = GlassController(photo: widget.photo);
   late final SteamPreviews _previews = SteamPreviews(widget.photo);
   List<Steam> _steams = const [];
-  String? _wantedSteam;
+
+  /// Slug of the steam on its way. Until it is there, the old one stays.
+  String? _loadingSteam;
 
   /// What the text sheet opens with.
   Writing _writing = (text: '', font: FingerFont.mikhak);
@@ -58,23 +60,30 @@ class _EditorPageState extends State<EditorPage> {
   }
 
   Future<void> _selectSteam(Steam steam) async {
-    setState(() => _wantedSteam = steam.slug);
+    if (steam.slug == _glass.look?.slug) {
+      setState(() => _loadingSteam = null);
+      return;
+    }
+    setState(() => _loadingSteam = steam.slug);
     try {
       final look = await SteamLook.load(
         steam,
         landscape: _glass.photoSize.width >= _glass.photoSize.height,
       );
       // A later tap may have won while this one was loading.
-      if (!mounted || _wantedSteam != steam.slug) {
+      if (!mounted || _loadingSteam != steam.slug) {
         look.dispose();
         return;
       }
       final previous = _glass.look;
-      _glass.look = look;
+      setState(() {
+        _glass.look = look;
+        _loadingSteam = null;
+      });
       previous?.dispose();
     } catch (_) {
-      if (!mounted || _wantedSteam != steam.slug) return;
-      setState(() => _wantedSteam = _glass.look?.slug);
+      if (!mounted || _loadingSteam != steam.slug) return;
+      setState(() => _loadingSteam = null);
       _showMessage(AppTexts.steamLoadFailed);
     }
   }
@@ -120,7 +129,9 @@ class _EditorPageState extends State<EditorPage> {
   }
 
   void _showMessage(String text) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(SnackBar(content: Text(text)));
   }
 
   @override
@@ -135,7 +146,8 @@ class _EditorPageState extends State<EditorPage> {
         SteamPanel(
           glass: _glass,
           steams: _steams,
-          selected: _wantedSteam,
+          selected: _glass.look?.slug,
+          loading: _loadingSteam,
           previews: _previews,
           onSelected: _selectSteam,
         ),

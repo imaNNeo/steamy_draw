@@ -92,7 +92,7 @@
     },
     {
       "slug": "steam2",
-      "name": "شُرشُر آب",
+      "name": "رد قطره‌ها",
       "landscape": "statics/images/steams/steam2_land.jpg",
       "portrait": "statics/images/steams/steam2_port.jpg",
       "style": {
@@ -147,9 +147,9 @@
     },
     {
       "slug": "mist",
-      "name": "مه صبح",
+      "name": "مه صبحگاهی",
       "style": {
-        "tint": "#FFFFFF",
+        "tint": "#E6ECF1",
         "density": 0.97,
         "patchiness": 1,
         "blur": 0.012,
@@ -158,7 +158,7 @@
     },
     {
       "slug": "storm",
-      "name": "توفان",
+      "name": "طوفان",
       "landscape": "statics/images/steams/storm.jpg",
       "portrait": "statics/images/steams/storm.jpg",
       "style": {

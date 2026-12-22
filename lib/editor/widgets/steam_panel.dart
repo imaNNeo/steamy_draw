@@ -12,6 +12,7 @@ class SteamPanel extends StatelessWidget {
     required this.glass,
     required this.steams,
     required this.selected,
+    required this.loading,
     required this.previews,
     required this.onSelected,
   });
@@ -21,6 +22,9 @@ class SteamPanel extends StatelessWidget {
 
   /// Slug of the steam in use.
   final String? selected;
+
+  /// Slug of the steam that is on its way.
+  final String? loading;
   final SteamPreviews previews;
   final ValueChanged<Steam> onSelected;
 
@@ -32,6 +36,7 @@ class SteamPanel extends StatelessWidget {
         SteamStrip(
           steams: steams,
           selected: selected,
+          loading: loading,
           previews: previews,
           onSelected: onSelected,
         ),

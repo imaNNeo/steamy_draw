@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:steamy_draw/data/datasource/local/bundled_data_source.dart';
 import 'package:steamy_draw/data/entity/app_data_entity.dart';
 import 'package:steamy_draw/data/entity/steam_style.dart';
 import 'package:steamy_draw/editor/engine/steam_previews.dart';
@@ -27,6 +29,8 @@ void main() {
     List<Steam>? only,
     double width = 360,
     double textScale = 1,
+    String initial = 's0',
+    String? loading,
   }) async {
     tester.view.physicalSize = Size(width, 600);
     tester.view.devicePixelRatio = 1;
@@ -37,7 +41,7 @@ void main() {
     previews = SteamPreviews(photo);
     addTearDown(previews.dispose);
     chosen = [];
-    var selected = 's0';
+    var selected = initial;
     await tester.pumpWidget(
       MaterialApp(
         theme: AppThemes.editor,
@@ -46,10 +50,11 @@ void main() {
           child: MediaQuery(
             data: MediaQueryData(textScaler: TextScaler.linear(textScale)),
             child: StatefulBuilder(
-              builder: (context, setState) => Align(
-                child: SteamStrip(
+              builder: (context, setState) => Scaffold(
+                body: SteamStrip(
                   steams: only ?? steams,
                   selected: selected,
+                  loading: loading,
                   previews: previews,
                   onSelected: (steam) {
                     chosen.add(steam.slug);
@@ -136,6 +141,65 @@ void main() {
       expect(cut.single.right, closeTo(cut.single.width / 2, 1));
       expect(cut.single.width, greaterThanOrEqualTo(48));
       expect(cut.single.height, inInclusiveRange(48, 80));
+    }
+  });
+
+  testWidgets('another width keeps the selected tile in view', (tester) async {
+    await showStrip(tester, initial: 's9');
+    for (final width in [360.0, 300.0, 412.0, 280.0]) {
+      tester.view.physicalSize = Size(width, 600);
+      await tester.pumpAndSettle();
+      final tileArea = tester.getRect(tile('s9'));
+      expect(tileArea.left, greaterThanOrEqualTo(0), reason: '$width');
+      expect(tileArea.right, lessThanOrEqualTo(width), reason: '$width');
+    }
+  });
+
+  testWidgets('a steam on its way shows progress', (tester) async {
+    await showStrip(tester, loading: 's1');
+    Finder sign(String slug) => find.descendant(
+      of: tile(slug),
+      matching: find.byType(CircularProgressIndicator),
+    );
+    expect(sign('s0'), findsNothing);
+    expect(sign('s1'), findsOneWidget);
+  });
+
+  testWidgets('every bundled name fits, also in larger text', (tester) async {
+    await tester.runAsync(
+      () => loadFont('IranSans', 'assets/fonts/iransans-bold.ttf'),
+    );
+    final bundled = (await tester.runAsync(
+      () => BundledDataSource().getAppData(),
+    ))!.steams;
+    for (final width in [280.0, 360.0, 820.0]) {
+      for (final steam in bundled) {
+        await showStrip(
+          tester,
+          only: bundled,
+          width: width,
+          textScale: 1.3,
+          initial: steam.slug,
+        );
+        final name = tester.renderObject<RenderParagraph>(
+          find.descendant(
+            of: find.text(steam.name),
+            matching: find.byType(RichText),
+          ),
+        );
+        expect(name.didExceedMaxLines, isFalse, reason: steam.name);
+        final shown = MatrixUtils.transformRect(
+          name.getTransformTo(null),
+          Offset.zero & name.size,
+        );
+        final area = tester.getRect(tile(steam.slug));
+        expect(shown.left, greaterThan(area.left), reason: steam.name);
+        expect(shown.right, lessThan(area.right), reason: steam.name);
+        expect(shown.width / name.size.width * 1.3, greaterThan(0.99));
+        await tester.pumpWidget(const SizedBox());
+        // Lets the textures, which do not load here, time out.
+        await tester.pump(const Duration(seconds: 20));
+      }
     }
   });
 

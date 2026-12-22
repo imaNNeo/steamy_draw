@@ -22,6 +22,8 @@ class SteamLook {
 
   final SteamStyle style;
 
+  static const _patience = Duration(seconds: 15);
+
   /// With [textureSize] the texture is decoded no taller than that.
   static Future<SteamLook> load(
     Steam steam, {
@@ -33,7 +35,11 @@ class SteamLook {
       slug: steam.slug,
       texture: texture == null
           ? null
-          : await loadUiImage(texture, maxHeight: textureSize),
+          : await loadUiImage(
+              texture,
+              maxHeight: textureSize,
+              timeout: _patience,
+            ),
       style: steam.style,
     );
   }

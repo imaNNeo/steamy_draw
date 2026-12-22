@@ -28,6 +28,9 @@ class GlassBackdrop {
   /// Blurred pictures hold no detail, so they are kept this small.
   static const _blurredLongSide = 640.0;
 
+  /// How much of the steam is left at least, wherever it is thinnest.
+  static const _haze = 0.3;
+
   final Size _size;
   final SteamStyle _style;
   final double _textureScale;
@@ -53,7 +56,8 @@ class GlassBackdrop {
     }
   }
 
-  /// Leaves the photo clear where [SteamStyle.gather] keeps the steam away.
+  /// Leaves only a haze where [SteamStyle.gather] keeps the steam away. Without
+  /// any, wiping there would show nothing.
   ///
   /// The mask is an oval gradient with clouds in it, sharpened, so that its
   /// border is ragged like the edge of a breath or of growing ice.
@@ -62,10 +66,13 @@ class GlassBackdrop {
     // Thicker steam also covers more of the glass.
     final reach = ui.lerpDouble(0.75, 1.1, fog)!;
     final share = gather.abs();
+    final thinnest = max(0.0, 1 - 1.7 * share);
+    final added = max(0.0, (_haze - thinnest) / (1 - thinnest));
+    canvas.saveLayer(bounds, Paint()..blendMode = BlendMode.dstIn);
+    canvas.drawRect(bounds, Paint()..color = Color.fromRGBO(0, 0, 0, added));
     canvas.saveLayer(
       bounds,
       Paint()
-        ..blendMode = BlendMode.dstIn
         ..colorFilter = ColorFilter.matrix([
           ...[0, 0, 0, 0, 0],
           ...[0, 0, 0, 0, 0],
@@ -101,6 +108,7 @@ class GlassBackdrop {
         ..shader = cloudShader(_size.shortestSide * 1.2)
         ..color = const Color(0x4D000000),
     );
+    canvas.restore();
     canvas.restore();
   }
 

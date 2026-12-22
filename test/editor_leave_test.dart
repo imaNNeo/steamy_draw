@@ -41,6 +41,10 @@ void main() {
     await settle(tester);
   }
 
+  /// Waits until the textures that never decode here are given up on.
+  Future<void> giveUpLoading(WidgetTester tester) =>
+      tester.pump(const Duration(seconds: 20));
+
   Future<void> systemBack(WidgetTester tester) async {
     await tester.binding.handlePopRoute();
     await settle(tester);
@@ -50,6 +54,7 @@ void main() {
     await openEditor(tester);
     await systemBack(tester);
     expect(find.byType(EditorPage), findsNothing);
+    await giveUpLoading(tester);
   });
 
   testWidgets('asks before discarding a drawing', (tester) async {
@@ -68,5 +73,6 @@ void main() {
     await tester.tap(find.text(AppTexts.discard));
     await settle(tester);
     expect(find.byType(EditorPage), findsNothing);
+    await giveUpLoading(tester);
   });
 }

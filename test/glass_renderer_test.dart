@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:steamy_draw/data/datasource/local/bundled_data_source.dart';
 import 'package:steamy_draw/editor/engine/glass_cache.dart';
 import 'package:steamy_draw/editor/engine/glass_controller.dart';
 import 'package:steamy_draw/editor/engine/export_shape.dart';
@@ -173,7 +174,7 @@ void main() {
     }
   });
 
-  test('gathered steam leaves the rest of the glass clear', () async {
+  test('gathered steam leaves only a haze on the rest of the glass', () async {
     Future<(Color, Color)> middleAndCorner(double gather) async {
       final glass = await glassOver(
         (canvas) => canvas.drawColor(const Color(0xFF101010), BlendMode.src),
@@ -187,12 +188,68 @@ void main() {
     }
 
     const photo = Color(0xFF101010);
-    final (breath, clearCorner) = await middleAndCorner(-1);
+    void expectHaze(Color thin, Color thick) {
+      expect(thin.r, greaterThan(photo.r + 0.08));
+      expect(thin.r, lessThan(photo.r + (thick.r - photo.r) * 0.45));
+    }
+
+    final (breath, thinCorner) = await middleAndCorner(-1);
     expect(breath.r, greaterThan(photo.r + 0.3));
-    expect(clearCorner, photo);
-    final (clearMiddle, ice) = await middleAndCorner(1);
-    expect(clearMiddle, photo);
+    expectHaze(thinCorner, breath);
+    final (thinMiddle, ice) = await middleAndCorner(1);
     expect(ice.r, greaterThan(photo.r + 0.3));
+    expectHaze(thinMiddle, ice);
+  });
+
+  group('a wiped line shows with every bundled steam on', () {
+    for (final shade in [0x00, 0x40, 0x80, 0xFF]) {
+      test('a photo of shade $shade', () async {
+        final steams = (await BundledDataSource().getAppData()).steams;
+        for (final steam in steams) {
+          final texture = steam.landscape;
+          final glass = await glassOver(
+            (canvas) => canvas.drawColor(
+              Color.fromARGB(255, shade, shade, shade),
+              BlendMode.src,
+            ),
+            scale: 2,
+            look: SteamLook(
+              slug: steam.slug,
+              style: steam.style,
+              texture: texture == null ? null : await imageFrom(texture),
+            ),
+          );
+          final before = await bytesOf(await export(glass));
+          for (final y in [30.0, 300.0, 570.0]) {
+            stroke(glass, [Offset(20, y), Offset(780, y)]);
+            glass.marks.last.drops.clear();
+          }
+          final after = await bytesOf(await export(glass));
+          for (final y in [30, 300, 570]) {
+            // In pieces, so that no part of the line can go missing.
+            for (var left = 40; left < 760; left += 72) {
+              var inside = 0, contour = 0;
+              for (var x = left; x < left + 72; x++) {
+                var most = 0;
+                for (var row = y - 24; row < y + 24; row++) {
+                  final i = (row * 800 + x) * 4;
+                  final change = [
+                    for (var c = i; c < i + 3; c++)
+                      (before[c] - after[c]).abs(),
+                  ].reduce(max);
+                  most = max(most, change);
+                  if ((row - y).abs() < 10) inside += change;
+                }
+                contour += most;
+              }
+              final reason = '${steam.slug} at $left, $y';
+              expect(inside / (72 * 19), greaterThan(5), reason: reason);
+              expect(contour / 72, greaterThan(20), reason: reason);
+            }
+          }
+        }
+      });
+    }
   });
 
   test('undo restores the steam exactly', () async {

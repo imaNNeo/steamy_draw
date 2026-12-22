@@ -6,30 +6,67 @@ import 'package:steamy_draw/editor/engine/steam_previews.dart';
 import 'package:steamy_draw/editor/widgets/scroll_edge_fade.dart';
 import 'package:steamy_draw/editor/widgets/steam_tile.dart';
 
+const _padding = 8.0;
+const _tileWidth = 66.0;
+
 /// All steams in a row that scrolls sideways.
-class SteamStrip extends StatelessWidget {
+class SteamStrip extends StatefulWidget {
   const SteamStrip({
     super.key,
     required this.steams,
     required this.selected,
+    required this.loading,
     required this.previews,
     required this.onSelected,
   });
 
-  static const _padding = 8.0;
-  static const _tileWidth = 66.0;
-
   final List<Steam> steams;
   final String? selected;
+  final String? loading;
   final SteamPreviews previews;
   final ValueChanged<Steam> onSelected;
+
+  @override
+  State<SteamStrip> createState() => _SteamStripState();
+}
+
+class _SteamStripState extends State<SteamStrip> {
+  ScrollController? _scroll;
+  double? _width;
+
+  @override
+  void dispose() {
+    _scroll?.dispose();
+    super.dispose();
+  }
 
   /// Wide enough to leave half a tile showing at the end, as a sign that there
   /// is more.
   double _tileExtent(double width) {
-    if (steams.length * _tileWidth + 2 * _padding <= width) return _tileWidth;
+    if (widget.steams.length * _tileWidth + 2 * _padding <= width) {
+      return _tileWidth;
+    }
     final whole = max(1, ((width - _padding) / _tileWidth - 0.5).floor());
     return (width - _padding) / (whole + 0.5);
+  }
+
+  /// Scrolls to the selected tile when the strip is new or gets another width,
+  /// as when the phone is turned.
+  ScrollController _scrollFor(double width, double tileExtent) {
+    final scroll = _scroll;
+    if (scroll != null && width == _width) return scroll;
+    _width = width;
+    final selected = widget.steams.indexWhere((s) => s.slug == widget.selected);
+    final middle = _padding + (selected + 0.5) * tileExtent;
+    final length = 2 * _padding + widget.steams.length * tileExtent;
+    final offset = max(0.0, min(middle - width / 2, length - width));
+    if (scroll == null) {
+      return _scroll = ScrollController(initialScrollOffset: offset);
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && scroll.hasClients) scroll.jumpTo(offset);
+    });
+    return scroll;
   }
 
   @override
@@ -42,21 +79,26 @@ class SteamStrip extends StatelessWidget {
         builder: (context) => SizedBox(
           height: SteamTile.heightIn(context),
           child: LayoutBuilder(
-            builder: (context, constraints) => ScrollEdgeFade(
-              child: ListView.builder(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: _padding),
-                itemExtent: _tileExtent(constraints.maxWidth),
-                itemCount: steams.length,
-                itemBuilder: (context, i) => SteamTile(
-                  key: ValueKey(steams[i].slug),
-                  steam: steams[i],
-                  selected: steams[i].slug == selected,
-                  previews: previews,
-                  onTap: () => onSelected(steams[i]),
+            builder: (context, constraints) {
+              final extent = _tileExtent(constraints.maxWidth);
+              return ScrollEdgeFade(
+                child: ListView.builder(
+                  controller: _scrollFor(constraints.maxWidth, extent),
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: _padding),
+                  itemExtent: extent,
+                  itemCount: widget.steams.length,
+                  itemBuilder: (context, i) => SteamTile(
+                    key: ValueKey(widget.steams[i].slug),
+                    steam: widget.steams[i],
+                    selected: widget.steams[i].slug == widget.selected,
+                    loading: widget.steams[i].slug == widget.loading,
+                    previews: widget.previews,
+                    onTap: () => widget.onSelected(widget.steams[i]),
+                  ),
                 ),
-              ),
-            ),
+              );
+            },
           ),
         ),
       ),

@@ -20,6 +20,11 @@ Future<Image> drawnImage(
   return recorder.endRecording().toImage(width, height);
 }
 
+Future<Image> imageFrom(String path) async {
+  final codec = await instantiateImageCodec(File(path).readAsBytesSync());
+  return (await codec.getNextFrame()).image;
+}
+
 Future<SteamLook> whiteLook() async => SteamLook(
   slug: 'white',
   texture: await solidImage(20, 10, const Color(0xFFFFFFFF)),

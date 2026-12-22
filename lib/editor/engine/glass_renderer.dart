@@ -223,10 +223,10 @@ class GlassRenderer {
 /// Each has a colour channel of its own, so one opaque picture holds them all.
 enum WipeMask {
   /// The dark side of the water rim, up and to the left of each mark.
-  shade(Offset(-0.4, -1), BlendMode.srcATop),
+  shade(Offset(-0.4, -1), BlendMode.srcOver),
 
   /// The bright side of the water rim, down and to the right of each mark.
-  light(Offset(0.4, 1), BlendMode.srcATop),
+  light(Offset(0.4, 1), BlendMode.srcOver),
 
   /// The marks themselves.
   cleared(Offset.zero, BlendMode.dstOut);
