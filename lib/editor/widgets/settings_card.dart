@@ -84,7 +84,7 @@ class _SettingsCardState extends State<SettingsCard>
                 padding: EdgeInsets.all(SettingsCard.padding * _size.value),
                 child: IconButton(
                   tooltip: widget.open
-                      ? AppTexts.closeSettings
+                      ? AppTexts.hideSettings
                       : AppTexts.settings,
                   style: IconButton.styleFrom(
                     fixedSize: const Size.square(FloatingStyles.size),
@@ -98,7 +98,7 @@ class _SettingsCardState extends State<SettingsCard>
                   icon: AnimatedSwitcher(
                     duration: const Duration(milliseconds: 200),
                     child: Icon(
-                      widget.open ? Icons.close : Icons.tune,
+                      widget.open ? Icons.keyboard_arrow_down : Icons.tune,
                       key: ValueKey(widget.open),
                     ),
                   ),

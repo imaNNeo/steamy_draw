@@ -12,13 +12,13 @@ class AppTexts {
   static const String samplePhoto = 'عکس نمونه';
   static const String camera = 'دوربین';
 
-  static const String done = 'تمام';
+  static const String done = 'ذخیره';
   static const String undo = 'برگرداندن';
   static const String redo = 'انجام دوباره';
   static const String startOver = 'از نو';
   static const String brushSize = 'اندازه قلم';
   static const String settings = 'تنظیمات';
-  static const String closeSettings = 'بستن تنظیمات';
+  static const String hideSettings = 'پنهان کردن تنظیمات';
   static const String steam = 'بخار';
   static const String pen = 'قلم';
   static const String text = 'متن';

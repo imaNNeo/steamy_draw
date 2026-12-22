@@ -58,7 +58,7 @@ class EditorSettings extends StatelessWidget {
           Row(
             spacing: 4,
             children: [
-              // The button that closes the card floats here.
+              // The button that hides the card floats here.
               const SizedBox.square(dimension: FloatingStyles.size),
               _Choice(
                 icon: Icons.waves,

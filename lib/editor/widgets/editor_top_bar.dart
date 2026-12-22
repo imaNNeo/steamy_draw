@@ -62,16 +62,21 @@ class EditorTopBar extends StatelessWidget {
             ),
           ),
         ),
-        FilledButton(
-          style: narrow
-              ? FloatingStyles.done.copyWith(
-                  padding: const WidgetStatePropertyAll(
-                    EdgeInsets.symmetric(horizontal: 10),
-                  ),
-                )
-              : FloatingStyles.done,
-          onPressed: onDone,
-          child: const Text(AppTexts.done),
+        Flexible(
+          child: FilledButton(
+            style: narrow
+                ? FloatingStyles.done.copyWith(
+                    padding: const WidgetStatePropertyAll(
+                      EdgeInsets.symmetric(horizontal: 10),
+                    ),
+                  )
+                : FloatingStyles.done,
+            onPressed: onDone,
+            child: const FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(AppTexts.done),
+            ),
+          ),
         ),
       ],
     );

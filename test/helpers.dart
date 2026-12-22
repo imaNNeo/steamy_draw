@@ -92,7 +92,7 @@ Future<void> loadFont(String family, String path) {
 
 /// Closes the settings of the editor, which are open at first.
 Future<void> closeSettings(WidgetTester tester) =>
-    _toggleSettings(tester, AppTexts.closeSettings);
+    _toggleSettings(tester, AppTexts.hideSettings);
 
 /// Opens them again and lets the card grow.
 Future<void> openSettings(WidgetTester tester) =>
