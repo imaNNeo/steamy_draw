@@ -3,7 +3,9 @@
 # tool/tour.sh <ios|android> <device id> <name>
 set -uo pipefail
 mkdir -p tour
-flutter test integration_test/tour_test.dart -d "$2" 2>&1 | while IFS= read -r line; do
+# "flutter test" would print nothing before the end.
+flutter drive --driver=test_driver/integration_test.dart \
+  --target=integration_test/tour_test.dart -d "$2" 2>&1 | while IFS= read -r line; do
   echo "$line"
   if [[ $line =~ SHOT\ ([a-z0-9-]+) ]]; then
     sleep 1

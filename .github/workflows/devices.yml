@@ -17,6 +17,12 @@ jobs:
   ios:
     runs-on: macos-15
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: iphone, types: iPhone-SE-3rd-generation iPhone-16 iPhone-16-Pro-Max }
+          - { name: ipad, types: iPad-mini-A17-Pro iPad-Pro-13-inch-M4-8GB }
     steps:
       - uses: actions/checkout@v4
       - name: Install Flutter
@@ -30,7 +36,7 @@ jobs:
           xcrun simctl list devicetypes runtimes | cat
           runtime=$(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.platform == "iOS" and .isAvailable)][-1].identifier')
           failed=0
-          for type in iPhone-SE-3rd-generation iPhone-16 iPhone-16-Pro-Max iPad-mini-A17-Pro iPad-Pro-13-inch-M4-8GB; do
+          for type in ${{ matrix.types }}; do
             id=$(xcrun simctl create "tour" "com.apple.CoreSimulator.SimDeviceType.$type" "$runtime") || { echo "::warning::no $type"; continue; }
             xcrun simctl bootstatus "$id" -b
             tool/tour.sh ios "$id" "$type" || { echo "::error::$type failed"; failed=1; }
@@ -40,7 +46,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: tour-ios
+          name: tour-${{ matrix.name }}
           path: tour
 
   android:
@@ -52,7 +58,7 @@ jobs:
         include:
           - { name: phone, api: 35, image: google_apis, device: pixel_7 }
           - { name: tablet, api: 34, image: google_apis, device: pixel_tablet }
-          - { name: oldest, api: 24, image: google_apis, device: Nexus 5 }
+          - { name: oldest, api: 24, image: default, device: Nexus 5 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -78,7 +84,8 @@ jobs:
           echo no | avdmanager create avd -n tour -k "$image" -d "${{ matrix.device }}"
           nohup emulator -avd tour -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 >emulator.log 2>&1 &
           sleep 10; pgrep -f 'avd tour' >/dev/null || { cat emulator.log; exit 1; }
-          timeout 600 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          timeout 600 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' ||
+            { adb devices; tail -20 emulator.log; adb logcat -d | tail -60; exit 1; }
           adb shell settings put global window_animation_scale 0
           adb shell wm size; adb shell wm density
       - run: flutter pub get
