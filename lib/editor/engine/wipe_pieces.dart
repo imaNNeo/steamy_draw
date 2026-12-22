@@ -1,6 +1,7 @@
 import 'dart:math';
 import 'dart:ui';
 
+import 'package:steamy_draw/editor/engine/drop.dart';
 import 'package:steamy_draw/editor/engine/glass_mark.dart';
 import 'package:steamy_draw/editor/engine/picture_image.dart';
 import 'package:steamy_draw/editor/engine/ribbon.dart';
@@ -60,7 +61,7 @@ class MarkPieces {
     }
     for (final drop in mark.drops) {
       if (drop.isRunning) {
-        moving.add(_TrailPiece(drop, unit, finest));
+        if (drop.isVisible) moving.add(_TrailPiece(drop, unit, finest));
       } else {
         final known = _restingDrops[drop];
         if (known != null && known.suits(finest)) {
@@ -242,7 +243,7 @@ class _TrailPiece extends WipePiece {
   factory _TrailPiece(Drop drop, double unit, double finest) {
     // Even where a trail is thinnest, it covers this much to both sides.
     final thinnest = finest * 0.75;
-    final isFine = drop.radius * 0.2 < thinnest;
+    final isFine = drop.radius * _finestTrail < thinnest;
     return _TrailPiece._(
       _trailOf(drop, unit, isFine ? thinnest : 0),
       drop.radius,
@@ -252,6 +253,9 @@ class _TrailPiece extends WipePiece {
 
   _TrailPiece._(this._vertices, this._radius, this._finest);
 
+  /// Half the width of a trail where it is thinnest, for a drop of radius 1.
+  static const _finestTrail = 0.2;
+
   final Vertices _vertices;
   final double _radius;
 
@@ -259,7 +263,7 @@ class _TrailPiece extends WipePiece {
   final double? _finest;
 
   bool suits(double finest) =>
-      (_radius * 0.2 < finest * 0.75 ? finest : null) == _finest;
+      (_radius * _finestTrail < finest * 0.75 ? finest : null) == _finest;
 
   @override
   void paint(Canvas canvas) =>
@@ -270,21 +274,35 @@ class _TrailPiece extends WipePiece {
 
   static Vertices _trailOf(Drop drop, double unit, double thinnest) {
     final r = drop.radius;
-    final spine = [drop.trail.first];
-    for (final point in drop.trail) {
-      if ((point - spine.last).distance >= r * 0.8) spine.add(point);
+    // Every other point, but always the same ones, or the trail would tremble.
+    final spine = <Offset>[], sizes = <double>[];
+    for (var i = 0; i < drop.trail.length; i += 2) {
+      spine.add(drop.trail[i]);
+      sizes.add(drop.sizeAt(i));
     }
-    if ((drop.head - spine.last).distance > r * 0.01) spine.add(drop.head);
+    final last = (drop.head - spine.last).distance / r;
+    if (last > 0.01) {
+      spine.add(drop.head);
+      sizes.add(drop.size);
+    }
 
     final phase = (drop.trail.first.dx + drop.trail.first.dy * 1.7) / r;
     return ribbonAlong(spine, (i) {
-      final fromHead = (spine.length - 1 - i) * 0.8;
+      final fromHead = i == spine.length - 1
+          ? 0.0
+          : (spine.length - 2 - i) * 0.8 + min(last, 0.8);
       final base = 0.46 + 0.42 * exp(-fromHead / 9);
+      // The waves start flat at the head, where they would seem to wriggle.
+      final calm = 1 - exp(-fromHead / 2);
       double side(double shift) {
         final wave =
             0.1 * sin(i * 0.71 + phase + shift) +
             0.07 * sin(i * 0.29 + phase * 2 + shift * 3);
-        return max(drop.size * (base + wave), thinnest);
+        // Where the drop dried up, a fine line is left.
+        return max(
+          max(sizes[i] * (base + wave * calm), r * _finestTrail),
+          thinnest,
+        );
       }
 
       return (left: side(0), right: side(2));

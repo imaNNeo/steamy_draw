@@ -66,6 +66,7 @@ class _GlassCanvasState extends State<GlassCanvas>
   void initState() {
     super.initState();
     widget.glass.addListener(_runWaterIfNeeded);
+    widget.glass.movement.addListener(_runWaterIfNeeded);
     _lifecycle = AppLifecycleListener(onHide: _onHide);
   }
 
@@ -73,6 +74,7 @@ class _GlassCanvasState extends State<GlassCanvas>
   void dispose() {
     _lifecycle.dispose();
     widget.glass.removeListener(_runWaterIfNeeded);
+    widget.glass.movement.removeListener(_runWaterIfNeeded);
     _ticker.dispose();
     _backToFit.dispose();
     _layers.dispose();
@@ -89,7 +91,7 @@ class _GlassCanvasState extends State<GlassCanvas>
   }
 
   void _runWaterIfNeeded() {
-    if (widget.glass.hasRunningDrops && !_ticker.isActive) {
+    if (!_ticker.isActive && widget.glass.hasRunningDrops) {
       _lastTick = Duration.zero;
       _ticker.start();
     }

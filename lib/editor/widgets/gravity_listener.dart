@@ -28,7 +28,7 @@ class _GravityListenerState extends State<GravityListener> {
             defaultTargetPlatform == TargetPlatform.iOS);
     if (hasSensor) {
       _subscription = accelerometerEventStream(
-        samplingPeriod: SensorInterval.uiInterval,
+        samplingPeriod: SensorInterval.gameInterval,
       ).listen(_onAcceleration, onError: (_) {}, cancelOnError: true);
     }
   }

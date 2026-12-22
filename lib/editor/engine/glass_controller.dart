@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
+import 'package:steamy_draw/editor/engine/drop.dart';
 import 'package:steamy_draw/editor/engine/finger_text.dart';
 import 'package:steamy_draw/editor/engine/glass_backdrop.dart';
 import 'package:steamy_draw/editor/engine/glass_mark.dart';
@@ -102,13 +103,16 @@ class GlassController extends ChangeNotifier {
   void startStroke(Offset point) {
     endStroke();
     _marks.add(_activeStroke = StrokeMark(width: strokeWidth, start: point));
+    _untilDrip = photoSize.shortestSide * (0.12 + _random.nextDouble() * 0.15);
     notifyListeners();
   }
 
   void extendStroke(Offset point) {
     final stroke = _activeStroke;
     if (stroke == null || !point.isFinite) return;
+    final way = (point - stroke.points.last).distance;
     stroke.extendTo(point);
+    _dripWhileDrawing(stroke, way);
     movement._happened();
   }
 
@@ -122,7 +126,7 @@ class GlassController extends ChangeNotifier {
     }
     _activeStroke = null;
     _undone.clear();
-    startDripping(stroke);
+    if (stroke.drops.isEmpty) startDripping(stroke);
     notifyListeners();
   }
 
@@ -236,9 +240,44 @@ class GlassController extends ChangeNotifier {
 
   // Water --------------------------------------------------------------------
 
-  bool get hasRunningDrops =>
-      _marks.any((m) => m.drops.any((d) => d.isRunning));
+  /// More than this many at once are not started while drawing, however long
+  /// the finger scribbles.
+  static const _mostRunning = 16;
 
+  /// How much further the finger wipes before the next drop runs down.
+  double _untilDrip = 0;
+
+  /// The [gravity] that the water feels. It follows a turn of the phone gently,
+  /// because sensors tremble.
+  Offset _pull = const Offset(0, 1);
+
+  Iterable<Drop> get _runningDrops =>
+      _marks.expand((mark) => mark.drops).where((drop) => drop.isRunning);
+
+  bool get hasRunningDrops => _runningDrops.isNotEmpty;
+
+  /// The finger pushes water along, which runs down from the line behind it.
+  void _dripWhileDrawing(StrokeMark stroke, double way) {
+    _untilDrip -= way;
+    if (_untilDrip > 0) return;
+    final unit = photoSize.shortestSide;
+    // Unless a drop starts here, soon try again.
+    _untilDrip = unit * 0.04;
+    if (_runningDrops.length >= _mostRunning) return;
+    final points = stroke.points;
+    final recent = min(points.length, 24);
+    final from = points[points.length - 1 - _random.nextInt(recent)];
+    final start = stroke.drainOf(from, _gravity);
+    if (start == null || !(Offset.zero & photoSize).contains(start)) return;
+    final isTaken = stroke.drops.any(
+      (drop) => (drop.trail.first - start).distance < stroke.width * 0.7,
+    );
+    if (isTaken) return;
+    _untilDrip = unit * (0.22 + _random.nextDouble() * 0.3);
+    _addDrop(stroke, start, latest: 0.15);
+  }
+
+  /// Lets water run down from all over the finished [mark].
   void startDripping(GlassMark mark) {
     final sources = mark.dripSources(_gravity);
     if (sources.isEmpty) return;
@@ -247,57 +286,44 @@ class GlassController extends ChangeNotifier {
     for (var i = 1; i < sources.length; i++) {
       length += (sources[i] - sources[i - 1]).distance;
     }
-    // Fine lines, written while zoomed in, carry less water.
-    final water = (mark.dripOffset / (unit * 0.025)).clamp(0.15, 1.0);
     final count = min(7, 1 + (length / (unit * 0.35)).floor());
     for (final source in ([...sources]..shuffle(_random)).take(count)) {
-      mark.drops.add(
-        Drop(
-          start: source + _gravity * mark.dripOffset,
-          radius: water * unit * (0.006 + _random.nextDouble() * 0.008),
-          distanceLeft: water * unit * (0.08 + _random.nextDouble() * 0.5),
-        )..pause = _random.nextDouble() * 1.2,
-      );
+      _addDrop(mark, source + _gravity * mark.dripOffset, latest: 0.7);
     }
     notifyListeners();
   }
 
+  /// The drop shows up within [latest] seconds.
+  void _addDrop(GlassMark mark, Offset start, {required double latest}) {
+    final unit = photoSize.shortestSide;
+    // Fine lines, written while zoomed in, carry less water.
+    final water = (mark.dripOffset / (unit * 0.025)).clamp(0.15, 1.0);
+    if (!hasRunningDrops) _pull = _gravity;
+    final size = _random.nextDouble();
+    mark.drops.add(
+      Drop(
+        start: start,
+        radius: water * unit * (0.007 + size * 0.007),
+        // Large drops tend to make it to the bottom.
+        distance:
+            water * unit * (0.3 + size * 0.5 + _random.nextDouble() * 0.5),
+        phase: _random.nextDouble() * 2 * pi,
+        delay: _random.nextDouble() * latest,
+      ),
+    );
+  }
+
   /// Moves the water on by [seconds].
   void tick(double seconds) {
+    final running = _runningDrops.toList();
+    if (running.isEmpty) return;
+    _pull = turnedTo(_gravity, from: _pull, share: 1 - exp(-seconds / 0.12));
     final unit = photoSize.shortestSide;
-    final bounds = (Offset.zero & photoSize).inflate(unit * 0.03);
-    var moved = false;
-    for (final mark in _marks) {
-      for (final drop in mark.drops) {
-        if (!drop.isRunning) continue;
-        moved = true;
-        drop.age += seconds;
-        if (drop.distanceLeft <= 0) continue;
-        if (drop.pause > 0) {
-          drop.pause -= seconds;
-          continue;
-        }
-        // Drops stick, gather and let go again rather than fall evenly.
-        if (_random.nextDouble() < seconds * 0.9) {
-          drop.pause = 0.1 + _random.nextDouble() * 0.6;
-          drop.speed *= 0.3;
-          continue;
-        }
-        drop.speed = min(unit * 0.45, drop.speed + unit * 0.5 * seconds);
-        final step = min(drop.speed * seconds, drop.distanceLeft);
-        // The lean changes slowly, so the path wanders instead of trembling.
-        drop.drift += (_random.nextDouble() - 0.5) * step / drop.radius;
-        drop.drift = drop.drift.clamp(-1, 1) * 0.97;
-        final sway =
-            Offset(-_gravity.dy, _gravity.dx) * (drop.drift * step * 0.22);
-        drop.trail.add(drop.head + _gravity * step + sway);
-        drop.distanceLeft -= step;
-        if (drop.distanceLeft < 0.01 || !bounds.contains(drop.head)) {
-          drop.distanceLeft = 0;
-        }
-      }
+    final bounds = (Offset.zero & photoSize).inflate(unit * 0.04);
+    for (final drop in running) {
+      drop.move(seconds, down: _pull, unit: unit, bounds: bounds);
     }
-    if (moved) movement._happened();
+    movement._happened();
   }
 
   @override

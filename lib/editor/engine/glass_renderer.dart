@@ -47,7 +47,10 @@ void paintGlass(
   }
   paintBeads(
     canvas,
-    [for (final mark in glass.marks) ...mark.drops],
+    [
+      for (final mark in glass.marks)
+        ...mark.drops.where((drop) => drop.isVisible),
+    ],
     photo: glass.photoSize,
     view: layers.beadView,
     scale: scale,

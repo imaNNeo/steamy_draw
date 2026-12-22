@@ -1,0 +1,192 @@
+import 'dart:math';
+import 'dart:ui';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:steamy_draw/editor/engine/drop.dart';
+import 'package:steamy_draw/editor/engine/glass_controller.dart';
+
+import 'helpers.dart';
+
+void main() {
+  const unit = 720.0;
+
+  Future<GlassController> glassWith(int seed) async {
+    final glass = GlassController(
+      photo: await solidImage(unit.toInt(), 1280, const Color(0xFF204060)),
+      random: Random(seed),
+    )..viewScale = 0.5;
+    addTearDown(glass.dispose);
+    return glass;
+  }
+
+  /// Draws [line] with 60 points and frames a second, and [onFrame] after each.
+  void draw(
+    GlassController glass,
+    Offset Function(double t) line, {
+    double seconds = 1.5,
+    void Function()? onFrame,
+  }) {
+    final frames = (seconds * 60).round();
+    glass.startStroke(line(0));
+    for (var i = 1; i <= frames; i++) {
+      glass.extendStroke(line(i / frames));
+      glass.tick(1 / 60);
+      onFrame?.call();
+    }
+  }
+
+  Offset across(double t) => Offset(100 + 520 * t, 300);
+
+  test('water runs down while the finger is still drawing', () async {
+    for (var seed = 0; seed < 20; seed++) {
+      final glass = await glassWith(seed);
+      draw(glass, across);
+      final stroke = glass.activeStroke!;
+      expect(stroke.drops, isNotEmpty, reason: 'seed $seed');
+      final furthest = stroke.drops
+          .map((drop) => (drop.head - drop.trail.first).dy)
+          .reduce(max);
+      expect(furthest, greaterThan(30), reason: 'seed $seed');
+    }
+  });
+
+  test(
+    'it comes from below the line, and never from under the finger',
+    () async {
+      final lines = <Offset Function(double)>[
+        across,
+        (t) => Offset(620 - 520 * t, 300 + 200 * t),
+        (t) => Offset(360, 200 + 700 * t),
+        (t) => Offset(360, 900 - 700 * t),
+        (t) => Offset(360 + 200 * cos(t * 6), 500 + 200 * sin(t * 6)),
+      ];
+      for (final (i, line) in lines.indexed) {
+        for (var seed = 0; seed < 10; seed++) {
+          final glass = await glassWith(seed);
+          var known = 0;
+          draw(
+            glass,
+            line,
+            onFrame: () {
+              final stroke = glass.activeStroke!;
+              for (final drop in stroke.drops.skip(known)) {
+                final start = drop.trail.first;
+                expect(
+                  (stroke.points.last - start).distance,
+                  greaterThan(stroke.width * 0.7),
+                  reason: 'line $i',
+                );
+                final below = start + const Offset(0, 1) * stroke.width * 0.4;
+                final isWiped = stroke.points.any(
+                  (point) => (point - below).distance < stroke.width * 0.35,
+                );
+                expect(isWiped, isFalse, reason: 'line $i');
+              }
+              known = stroke.drops.length;
+            },
+          );
+          glass.endStroke();
+          expect(glass.marks.single.drops, isNotEmpty, reason: 'line $i');
+        }
+      }
+    },
+  );
+
+  test('drops neither stop on their way nor jolt', () async {
+    for (var seed = 0; seed < 30; seed++) {
+      final glass = await glassWith(seed);
+      draw(glass, across);
+      glass.endStroke();
+      final before = Map<Drop, (Offset, double?)>.identity();
+      for (var frame = 0; frame < 60 * 30 && glass.hasRunningDrops; frame++) {
+        for (final drop in glass.marks.single.drops) {
+          if (drop.isRunning) {
+            before[drop] = (drop.head, before[drop]?.$2);
+          } else {
+            before.remove(drop);
+          }
+        }
+        final age = {for (final drop in before.keys) drop: drop.trail.length};
+        glass.tick(1 / 60);
+        for (final MapEntry(key: drop, value: (from, speed))
+            in before.entries.toList()) {
+          if (!drop.isRunning) continue;
+          final now = (drop.head - from).distance * 60;
+          // Well on its way, it keeps going.
+          if (age[drop]! > 12) expect(now, greaterThan(unit * 0.05));
+          if (speed != null) {
+            expect((now - speed).abs(), lessThan(unit * 0.03));
+          }
+          before[drop] = (from, now);
+        }
+      }
+      expect(glass.hasRunningDrops, isFalse);
+      // Those that did not make it off the photo have dried up.
+      for (final drop in glass.marks.single.drops) {
+        final isOff = !(Offset.zero & glass.photoSize).contains(drop.head);
+        expect(isOff || drop.size < drop.radius * 0.1, isTrue);
+      }
+    }
+  });
+
+  test('water follows the phone round, in a curve', () async {
+    for (final to in const [Offset(1, 0), Offset(-1, 0), Offset(0, -1)]) {
+      final glass = await glassWith(3);
+      draw(glass, across);
+      final drop = glass.activeStroke!.drops.firstWhere(
+        (drop) => drop.trail.length > 5 && drop.isRunning,
+      );
+      glass.gravity = to;
+      var last = drop.head, way = Offset.zero;
+      for (var i = 0; i < 45 && drop.isRunning; i++) {
+        glass.tick(1 / 60);
+        final step = drop.head - last;
+        if (i > 0) {
+          expect((step - way).distance * 60, lessThan(unit * 0.05));
+        }
+        (last, way) = (drop.head, step);
+      }
+      final along = way.dx * to.dx + way.dy * to.dy;
+      expect(along / way.distance, greaterThan(0.85), reason: '$to');
+      final hangs = drop.heading.dx * to.dx + drop.heading.dy * to.dy;
+      expect(hangs, greaterThan(0.85), reason: '$to');
+    }
+  });
+
+  test('it runs alike on fast and slow screens', () {
+    Drop run(int rate) {
+      final drop = Drop(
+        start: const Offset(300, 100),
+        radius: 8,
+        distance: 700,
+        phase: 1,
+      );
+      for (var i = 0; i < rate * 2; i++) {
+        drop.move(
+          1 / rate,
+          down: const Offset(0, 1),
+          unit: unit,
+          bounds: const Rect.fromLTWH(0, 0, 720, 1280),
+        );
+      }
+      return drop;
+    }
+
+    expect((run(30).head - run(120).head).distance, lessThan(unit * 0.02));
+  });
+
+  test('a long scribble does not flood the glass', () async {
+    final glass = await glassWith(5);
+    var most = 0;
+    draw(
+      glass,
+      (t) => Offset(360 + 250 * sin(t * 200), 100 + 300 * t),
+      seconds: 20,
+      onFrame: () => most = max(
+        most,
+        glass.marks.single.drops.where((drop) => drop.isRunning).length,
+      ),
+    );
+    expect(most, inInclusiveRange(2, 16));
+  });
+}

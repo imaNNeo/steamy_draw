@@ -2,6 +2,7 @@ import 'dart:math';
 import 'dart:ui';
 
 import 'package:flutter/rendering.dart' show Matrix4;
+import 'package:steamy_draw/editor/engine/drop.dart';
 import 'package:steamy_draw/editor/engine/finger_text.dart';
 import 'package:steamy_draw/editor/engine/smooth_line.dart';
 
@@ -52,6 +53,23 @@ class StrokeMark extends GlassMark {
 
   @override
   List<Offset> dripSources(Offset down) => points;
+
+  /// Where water from [point] runs out of what is wiped so far towards [down],
+  /// or null if the finger is about to wipe there.
+  Offset? drainOf(Offset point, Offset down) {
+    // Further back in a long scribble it hardly matters.
+    final near = points.skip(max(0, points.length - 300)).toList();
+    var at = point;
+    for (var i = 0; i < 60; i++) {
+      final below = at + down * (width * 0.3);
+      if (!near.any((p) => (p - below).distance < width * 0.4)) {
+        final isAhead = (points.last - at).distance < width * 1.2;
+        return isAhead ? null : at + down * dripOffset;
+      }
+      at = below;
+    }
+    return null;
+  }
 
   @override
   double get dripOffset => width * 0.4;
@@ -175,54 +193,4 @@ Rect _boundsOf(List<Offset> points) {
     bottom = max(bottom, dy);
   }
   return Rect.fromLTRB(left, top, right, bottom);
-}
-
-/// A bead of water and the clear trail it left behind.
-class Drop {
-  Drop({
-    required Offset start,
-    required this.radius,
-    required this.distanceLeft,
-  }) : trail = [start];
-
-  /// Seconds it takes for a new bead to gather its water.
-  static const _growing = 0.3;
-
-  /// Size of the bead when it has all its water.
-  final double radius;
-  final List<Offset> trail;
-
-  /// How much further the drop runs, in photo pixels.
-  double distanceLeft;
-
-  /// Seconds since the drop came to be.
-  double age = 0;
-
-  /// Seconds the drop still clings to the glass before it moves again.
-  double pause = 0;
-
-  /// Current speed in photo pixels per second.
-  double speed = 0;
-
-  /// How far the path is leaning sideways, -1 to 1.
-  double drift = 0;
-
-  Offset get head => trail.last;
-
-  /// Size of the bead now.
-  double get size {
-    final left = 1 - min(1, age / _growing);
-    return radius * (1 - 0.8 * left * left);
-  }
-
-  /// Unit vector the drop last moved in.
-  Offset get heading {
-    for (final point in trail.reversed) {
-      final way = head - point;
-      if (way.distance > radius) return way / way.distance;
-    }
-    return const Offset(0, 1);
-  }
-
-  bool get isRunning => distanceLeft > 0 || age < _growing;
 }
