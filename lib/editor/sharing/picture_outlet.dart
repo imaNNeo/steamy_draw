@@ -43,7 +43,7 @@ abstract interface class PictureOutlet {
 class GalleryOutlet implements PictureOutlet {
   const GalleryOutlet();
 
-  static const String album = 'Steamy Draw';
+  static const String album = 'Foggy Draw';
 
   @override
   SavePlace get place => SavePlace.gallery;

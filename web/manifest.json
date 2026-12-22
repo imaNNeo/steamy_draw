@@ -1,11 +1,11 @@
 {
-    "name": "Steamy Draw",
-    "short_name": "Steamy Draw",
+    "name": "Foggy Draw",
+    "short_name": "Foggy Draw",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#607d8c",
     "theme_color": "#607d8c",
-    "description": "Steamy Draw",
+    "description": "Foggy Draw",
     "orientation": "any",
     "prefer_related_applications": false,
     "icons": [

@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Steamy Draw</string>
+	<string>Foggy Draw</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -29,7 +29,7 @@
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>برای ذخیره تصویر شما در گالری.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>برای انتخاب عکس و ذخیره تصویر شما در آلبوم Steamy Draw.</string>
+	<string>برای انتخاب عکس و ذخیره تصویر شما در آلبوم Foggy Draw.</string>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
 	<key>UIMainStoryboardFile</key>

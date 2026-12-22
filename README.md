@@ -1,4 +1,4 @@
-# Steamy Draw (بخار روی عکس)
+# Foggy Draw (بخار روی عکس)
 
 Put steam on a photo, draw on it with your finger, and watch the water run down.
 

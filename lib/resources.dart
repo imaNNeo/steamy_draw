@@ -51,7 +51,7 @@ class AppTexts {
   static const String makeAnother = 'یکی دیگر';
   static const String tryAgain = 'تلاش دوباره';
   static const String savedInGallery =
-      'تصویر در گالری گوشی، آلبوم «Steamy Draw» ذخیره شد.';
+      'تصویر در گالری گوشی، آلبوم «Foggy Draw» ذخیره شد.';
   static const String openGallery = 'باز کردن گالری';
   static const String savedInDownloads =
       'تصویر در پوشه دانلودها (Downloads) ذخیره شد.';
