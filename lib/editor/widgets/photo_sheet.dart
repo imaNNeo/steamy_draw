@@ -137,7 +137,7 @@ class _PhotoSheetState extends State<PhotoSheet> {
                     child: Row(
                       spacing: 10,
                       children: [
-                        for (final sample in _samples.take(4))
+                        for (final sample in _samples.take(5))
                           Expanded(child: _sample(sample)),
                       ],
                     ),

@@ -7,6 +7,12 @@
       "thumbnail": "statics/images/backgrounds/milad_thumb.png"
     },
     {
+      "slug": "cafe",
+      "name": "Cafe",
+      "image": "statics/images/backgrounds/cafe.jpg",
+      "thumbnail": "statics/images/backgrounds/cafe_thumb.png"
+    },
+    {
       "slug": "chalous",
       "name": "Chalous",
       "image": "statics/images/backgrounds/default_bg_1.jpg",
