@@ -44,7 +44,7 @@ class _HomePageState extends State<HomePage> {
   static (Background, Steam)? _windowOf(AppDataEntity? appData) {
     final photo = appData?.defaultBackgrounds
         .where((photo) => !photo.image.startsWith('http'))
-        .lastOrNull;
+        .firstOrNull;
     final steam = appData?.steams.firstOrNull;
     return photo == null || steam == null ? null : (photo, steam);
   }
@@ -165,7 +165,7 @@ class _Shade extends StatelessWidget {
             AppColors.ink.withValues(alpha: 0.92),
             AppColors.ink.withValues(alpha: 0),
           ],
-          stops: const [0, 0.28, 0.62],
+          stops: const [0, 0.24, 0.52],
         ),
       ),
     ),

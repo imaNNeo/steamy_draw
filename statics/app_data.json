@@ -1,6 +1,12 @@
 {
   "default_backgrounds": [
     {
+      "slug": "milad",
+      "name": "Milad",
+      "image": "statics/images/backgrounds/milad.jpg",
+      "thumbnail": "statics/images/backgrounds/milad_thumb.png"
+    },
+    {
       "slug": "chalous",
       "name": "Chalous",
       "image": "statics/images/backgrounds/default_bg_1.jpg",
