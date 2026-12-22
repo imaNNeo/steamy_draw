@@ -5,33 +5,32 @@ import 'package:flutter/painting.dart';
 import 'package:image/image.dart' as img;
 import 'package:steamy_draw/editor/engine/export_shape.dart';
 import 'package:steamy_draw/editor/engine/glass_controller.dart';
+import 'package:steamy_draw/editor/engine/glass_layers.dart';
 import 'package:steamy_draw/editor/engine/glass_renderer.dart';
 import 'package:steamy_draw/editor/engine/glass_viewport.dart';
 
 /// The glass frozen at one moment, ready to be saved in any [ExportShape].
 class FinishedPicture {
-  FinishedPicture.of(
-    GlassController glass, {
-    GlassRenderer renderer = const GlassRenderer(),
-  }) : size = glass.photoSize,
-       _photo = glass.photo.clone(),
-       _glass = {
-         for (final shape in ExportShape.values)
-           shape: _record(
-             (canvas) => renderer.paint(
-               canvas,
-               glass,
-               scale: _placeIn(shape, glass.photoSize).scale,
-             ),
-           ),
-       };
-
-  static GlassViewport _placeIn(ExportShape shape, Size photo) =>
-      GlassViewport.fit(photo: photo, view: shape.frameFor(photo));
+  FinishedPicture.of(GlassController glass)
+    : size = glass.photoSize,
+      _photo = glass.photo.clone(),
+      _glass = _record((canvas) {
+        final layers = GlassLayers(glass);
+        paintGlass(
+          canvas,
+          glass,
+          layers,
+          part: Offset.zero & glass.photoSize,
+          scale: 1,
+          forSaving: true,
+        );
+        // The recording keeps what it needs.
+        layers.dispose();
+      });
 
   final Size size;
   final ui.Image _photo;
-  final Map<ExportShape, ui.Picture> _glass;
+  final ui.Picture _glass;
 
   /// The picture in [shape] as JPEG bytes.
   Future<Uint8List> toJpeg(ExportShape shape) async {
@@ -64,8 +63,8 @@ class FinishedPicture {
           filterQuality: FilterQuality.medium,
         );
       }
-      _placeIn(shape, size).applyTo(canvas);
-      canvas.drawPicture(_glass[shape]!);
+      GlassViewport.fit(photo: size, view: frame).applyTo(canvas);
+      canvas.drawPicture(_glass);
     });
     try {
       return await picture.toImage(frame.width.round(), frame.height.round());
@@ -104,9 +103,7 @@ class FinishedPicture {
 
   void dispose() {
     _photo.dispose();
-    for (final picture in _glass.values) {
-      picture.dispose();
-    }
+    _glass.dispose();
   }
 }
 

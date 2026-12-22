@@ -1,5 +1,6 @@
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:steamy_draw/data/entity/app_data_entity.dart';
@@ -47,6 +48,7 @@ class _HomePageState extends State<HomePage>
           ),
         );
     pageStartController.forward();
+    _reopenLostPhoto();
   }
 
   @override
@@ -130,6 +132,21 @@ class _HomePageState extends State<HomePage>
       final file = await ImagePicker().pickImage(source: source);
       return file == null ? null : decodePhoto(await file.readAsBytes());
     });
+  }
+
+  /// Android may close the app while the camera or the gallery is open. What was
+  /// chosen there then waits here.
+  Future<void> _reopenLostPhoto() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    final XFile? file;
+    try {
+      file = (await ImagePicker().retrieveLostData()).file;
+    } catch (_) {
+      return;
+    }
+    if (file == null || !mounted) return;
+    final lost = file;
+    await _openEditor(() async => decodePhoto(await lost.readAsBytes()));
   }
 
   Future<void> _openEditor(Future<ui.Image?> Function() loadPhoto) async {

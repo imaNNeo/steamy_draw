@@ -6,16 +6,18 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:steamy_draw/editor/engine/export_shape.dart';
 import 'package:steamy_draw/editor/engine/finger_text.dart';
 import 'package:steamy_draw/editor/engine/finished_picture.dart';
-import 'package:steamy_draw/editor/engine/glass_cache.dart';
 import 'package:steamy_draw/editor/engine/glass_controller.dart';
 import 'package:steamy_draw/editor/engine/glass_mark.dart';
+import 'package:steamy_draw/editor/engine/glass_layers.dart';
 import 'package:steamy_draw/editor/engine/glass_renderer.dart';
+import 'package:steamy_draw/editor/engine/glass_shaders.dart';
 import 'package:steamy_draw/editor/engine/writable_text.dart';
 
 import 'helpers.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(GlassShaders.load);
   setUpAll(loadHandwriting);
 
   const down = Offset(0, 1);
@@ -224,13 +226,11 @@ void main() {
       ..look = await beadedLook()
       ..fog = 1
       ..draftText(await write('دوستت دارم\nLove $heart'));
-    final cache = GlassCache(glass);
-    addTearDown(cache.dispose);
+    var painted = 0;
+    final layers = GlassLayers(glass, onPiecePainted: () => painted++);
+    addTearDown(layers.dispose);
 
     Future<void> expectSame(String when) async {
-      const renderer = GlassRenderer();
-      await cache.update(renderer);
-      await cache.update(renderer);
       final exported = await FinishedPicture.of(glass)
           .render(ExportShape.original);
       final a = await bytesOf(exported);
@@ -238,7 +238,13 @@ void main() {
         await drawnImage(
           900,
           1200,
-          (canvas) => renderer.paint(canvas, glass, scale: 1, cache: cache),
+          (canvas) => paintGlass(
+            canvas,
+            glass,
+            layers,
+            part: Offset.zero & glass.photoSize,
+            scale: 1,
+          ),
         ),
       );
       var sum = 0;
@@ -249,13 +255,14 @@ void main() {
     }
 
     await expectSame('while placing');
-    expect(cache.holds(glass.textDraft!), isFalse);
     glass.confirmText();
     for (var i = 0; i < 60 * 60 && glass.hasRunningDrops; i++) {
       glass.tick(1 / 60);
     }
     await expectSame('kept');
-    expect(glass.marks.every(cache.holds), isTrue);
+    painted = 0;
+    await expectSame('again');
+    expect(painted, 0);
 
     // Inside a letter the photo is untouched.
     final mark = glass.marks.single;

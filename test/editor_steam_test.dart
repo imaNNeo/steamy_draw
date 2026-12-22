@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:steamy_draw/data/urls.dart';
 import 'package:steamy_draw/editor/editor_page.dart';
+import 'package:steamy_draw/editor/engine/glass_shaders.dart';
 import 'package:steamy_draw/editor/widgets/steam_strip.dart';
 import 'package:steamy_draw/editor/widgets/steam_tile.dart';
 import 'package:steamy_draw/resources.dart';
@@ -15,6 +16,7 @@ import 'package:steamy_draw/resources.dart';
 import 'helpers.dart';
 
 void main() {
+  setUpAll(GlassShaders.load);
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     // Its answers belong to the clock of the test that asked.

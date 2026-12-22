@@ -3,12 +3,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:steamy_draw/editor/editor_page.dart';
+import 'package:steamy_draw/editor/engine/glass_shaders.dart';
 import 'package:steamy_draw/editor/widgets/steam_strip.dart';
 import 'package:steamy_draw/resources.dart';
 
 import 'helpers.dart';
 
 void main() {
+  setUpAll(GlassShaders.load);
   setUpAll(loadHandwriting);
   setUp(() {
     // What an earlier test began to load never arrives in this one.

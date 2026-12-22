@@ -3,6 +3,7 @@ import 'dart:ui';
 
 import 'package:flutter/rendering.dart' show Matrix4;
 import 'package:steamy_draw/editor/engine/finger_text.dart';
+import 'package:steamy_draw/editor/engine/smooth_line.dart';
 
 /// Something that cleared steam off the glass. One mark is one undo step.
 ///
@@ -21,7 +22,7 @@ sealed class GlassMark {
   /// Everything the mark itself covers, without its drops.
   Rect get bounds;
 
-  /// Width of the finest line in the mark. Its edges are softened to suit.
+  /// Width of the line it is written with. Its edges are softened to suit.
   double get thickness;
 }
 
@@ -30,7 +31,24 @@ class StrokeMark extends GlassMark {
   StrokeMark({required this.width, required Offset start}) : points = [start];
 
   final double width;
+
+  /// Where the finger was. The last of them may still move.
   final List<Offset> points;
+
+  /// A smooth line through [points].
+  late final SmoothLine line = SmoothLine(points);
+
+  /// Moves the finger on to [point], where the line now ends.
+  void extendTo(Offset point) {
+    final count = points.length;
+    // A slow finger trembles, so it has to get somewhere to leave a bend.
+    final bend = width * 0.06;
+    if (count > 2 && (points[count - 1] - points[count - 2]).distance < bend) {
+      points.last = point;
+    } else if (point != points.last) {
+      points.add(point);
+    }
+  }
 
   @override
   List<Offset> dripSources(Offset down) => points;
@@ -43,19 +61,6 @@ class StrokeMark extends GlassMark {
 
   @override
   double get thickness => width;
-
-  Path toPath() {
-    final path = Path()..moveTo(points.first.dx, points.first.dy);
-    if (points.length == 1) {
-      // A tap still clears a fingertip-sized spot.
-      return path..lineTo(points.first.dx + 0.01, points.first.dy);
-    }
-    for (var i = 1; i < points.length - 1; i++) {
-      final mid = (points[i] + points[i + 1]) / 2;
-      path.quadraticBezierTo(points[i].dx, points[i].dy, mid.dx, mid.dy);
-    }
-    return path..lineTo(points.last.dx, points.last.dy);
-  }
 }
 
 /// Typed words, written on the glass as if with a finger.
@@ -180,11 +185,18 @@ class Drop {
     required this.distanceLeft,
   }) : trail = [start];
 
+  /// Seconds it takes for a new bead to gather its water.
+  static const _growing = 0.3;
+
+  /// Size of the bead when it has all its water.
   final double radius;
   final List<Offset> trail;
 
   /// How much further the drop runs, in photo pixels.
   double distanceLeft;
+
+  /// Seconds since the drop came to be.
+  double age = 0;
 
   /// Seconds the drop still clings to the glass before it moves again.
   double pause = 0;
@@ -197,6 +209,12 @@ class Drop {
 
   Offset get head => trail.last;
 
+  /// Size of the bead now.
+  double get size {
+    final left = 1 - min(1, age / _growing);
+    return radius * (1 - 0.8 * left * left);
+  }
+
   /// Unit vector the drop last moved in.
   Offset get heading {
     for (final point in trail.reversed) {
@@ -206,7 +224,5 @@ class Drop {
     return const Offset(0, 1);
   }
 
-  Rect get bounds => _boundsOf(trail).inflate(radius * 1.5);
-
-  bool get isRunning => distanceLeft > 0;
+  bool get isRunning => distanceLeft > 0 || age < _growing;
 }

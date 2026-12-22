@@ -1,29 +1,20 @@
 import 'dart:math';
 import 'dart:ui' as ui;
 
-import 'package:flutter/painting.dart';
+import 'package:flutter/rendering.dart';
 import 'package:steamy_draw/editor/engine/glass_noise.dart';
+import 'package:steamy_draw/editor/engine/glass_shaders.dart';
+import 'package:steamy_draw/editor/engine/picture_image.dart';
 import 'package:steamy_draw/editor/engine/steam_look.dart';
 
 /// Untouched steam over one photo.
 ///
-/// The slow part, blurring, happens once here. [paint] only stacks the results,
-/// for any amount of fog.
+/// The slow part, blurring, happens once, when it is first painted.
+/// [paintSteam] only puts the results together, for any amount of fog.
 class GlassBackdrop {
   /// [closeUp] enlarges the water, for a picture too small to show it.
-  GlassBackdrop({
-    required ui.Image photo,
-    required SteamLook look,
-    double closeUp = 1,
-  }) : _size = Size(photo.width.toDouble(), photo.height.toDouble()),
-       _style = look.style,
-       _textureScale = look.style.textureScale * closeUp,
-       _soft = _blurPhoto(photo, look.style, look.style.blur * 0.3),
-       _deep = _blurPhoto(photo, look.style, look.style.blur),
-       _relief = switch (look.texture) {
-         null => null,
-         final texture => _extractRelief(texture),
-       };
+  GlassBackdrop({required this._photo, required this._look, double closeUp = 1})
+    : _textureScale = _look.style.textureScale * closeUp;
 
   /// Blurred pictures hold no detail, so they are kept this small.
   static const _blurredLongSide = 640.0;
@@ -31,145 +22,108 @@ class GlassBackdrop {
   /// How much of the steam is left at least, wherever it is thinnest.
   static const _haze = 0.3;
 
-  final Size _size;
-  final SteamStyle _style;
+  final ui.Image _photo;
+  final SteamLook _look;
   final double _textureScale;
 
+  late final Size _size = wholeOf(_photo).size;
+  SteamStyle get _style => _look.style;
+
   /// The photo a little and fully out of focus, for thin and thick fog.
-  final ui.Image _soft;
-  final ui.Image _deep;
+  ui.Image? _soft;
+  ui.Image? _deep;
 
   /// Mid grey glass with lighter and darker water on it.
-  final ui.Image? _relief;
+  ui.Image? _relief;
 
-  void paint(Canvas canvas, double fog) {
-    final bounds = Offset.zero & _size;
-    final gathered = _style.gather != 0;
-    if (gathered) canvas.saveLayer(bounds, Paint());
-    _paintPhoto(canvas, bounds, _soft, 1);
-    _paintPhoto(canvas, bounds, _deep, fog * (2 - fog));
-    _paintFog(canvas, bounds, fog);
-    _paintRelief(canvas, bounds, fog);
-    if (gathered) {
-      _keepGathered(canvas, bounds, fog);
-      canvas.restore();
-    }
+  void _prepare() {
+    if (_deep != null) return;
+    _soft = _blurPhoto(_photo, _style, _style.blur * 0.3);
+    _deep = _blurPhoto(_photo, _style, _style.blur);
+    if (_look.texture case final texture?) _relief = _extractRelief(texture);
   }
 
-  /// Leaves only a haze where [SteamStyle.gather] keeps the steam away. Without
-  /// any, wiping there would show nothing.
+  /// Paints the [part] of the steam in photo pixels.
   ///
-  /// The mask is an oval gradient with clouds in it, sharpened, so that its
-  /// border is ragged like the edge of a breath or of growing ice.
-  void _keepGathered(Canvas canvas, Rect bounds, double fog) {
-    final gather = _style.gather;
-    // Thicker steam also covers more of the glass.
-    final reach = ui.lerpDouble(0.75, 1.1, fog)!;
-    final share = gather.abs();
-    final thinnest = max(0.0, 1 - 1.7 * share);
-    final added = max(0.0, (_haze - thinnest) / (1 - thinnest));
-    canvas.saveLayer(bounds, Paint()..blendMode = BlendMode.dstIn);
-    canvas.drawRect(bounds, Paint()..color = Color.fromRGBO(0, 0, 0, added));
-    canvas.saveLayer(
-      bounds,
-      Paint()
-        ..colorFilter = ColorFilter.matrix([
-          ...[0, 0, 0, 0, 0],
-          ...[0, 0, 0, 0, 0],
-          ...[0, 0, 0, 0, 0],
-          ...[2.4 * share, 0, 0, 0, (1 - 1.7 * share) * 255],
-        ]),
-    );
-    canvas.save();
-    canvas.translate(bounds.center.dx, bounds.center.dy);
-    canvas.scale(bounds.width / 2, bounds.height / 2);
-    const steamed = Color(0xFFFFFFFF), clear = Color(0xFF000000);
-    canvas.drawRect(
-      const Rect.fromLTRB(-1, -1, 1, 1),
-      Paint()
-        ..shader = gather < 0
-            ? ui.Gradient.radial(
-                Offset.zero,
-                reach * 1.25,
-                [steamed, clear],
-                [0.4, 1],
-              )
-            : ui.Gradient.radial(
-                Offset.zero,
-                1.35,
-                [clear, steamed],
-                [max(0, 0.75 - 0.6 * reach), 1],
-              ),
-    );
-    canvas.restore();
-    canvas.drawRect(
-      bounds,
-      Paint()
-        ..shader = cloudShader(_size.shortestSide * 1.2)
-        ..color = const Color(0x4D000000),
-    );
-    canvas.restore();
-    canvas.restore();
-  }
-
-  void _paintPhoto(Canvas canvas, Rect bounds, ui.Image image, double opacity) {
-    canvas.drawImageRect(
-      image,
-      Offset.zero & Size(image.width.toDouble(), image.height.toDouble()),
-      bounds,
-      Paint()
-        ..color = Color.fromRGBO(0, 0, 0, opacity)
-        ..filterQuality = FilterQuality.medium,
-    );
-  }
-
-  void _paintFog(Canvas canvas, Rect bounds, double fog) {
+  /// Without [shaders] it is an even sheet of fog over the blurred photo.
+  void paintSteam(
+    Canvas canvas,
+    Rect part,
+    double fog, {
+    required GlassShaders? shaders,
+  }) {
+    _prepare();
     final amount = _style.density * ui.lerpDouble(0.14, 1, fog)!;
+    if (shaders == null) {
+      canvas.drawImageRect(
+        _deep!,
+        wholeOf(_deep!),
+        Offset.zero & _size,
+        Paint()..filterQuality = FilterQuality.low,
+      );
+      canvas.drawRect(
+        part,
+        Paint()..color = _style.tint.withValues(alpha: amount),
+      );
+      return;
+    }
     // Patches close up as the glass steams over.
     final spread = _style.patchiness * _style.density * (0.32 - 0.14 * fog);
+    final water = _waterSize;
     final Color(:r, :g, :b) = _style.tint;
-    canvas.drawRect(
-      bounds,
-      Paint()
-        ..shader = cloudShader(_size.shortestSide * 1.1)
-        ..colorFilter = ColorFilter.matrix([
-          ...[0, 0, 0, 0, r * 255],
-          ...[0, 0, 0, 0, g * 255],
-          ...[0, 0, 0, 0, b * 255],
-          ...[spread, 0, 0, 0, (amount - spread * 0.5) * 255],
-        ]),
-    );
+    final (gatherFrom, gatherTo) = _gatherRadii(fog);
+    var i = 0;
+    for (final value in [
+      ...[_size.width, _size.height],
+      _size.shortestSide * 1.1,
+      fog * (2 - fog),
+      ...[r, g, b],
+      ...[amount - spread * 0.5, spread],
+      _relief == null
+          ? 0.0
+          : _style.textureStrength * ui.lerpDouble(0.7, 1.15, fog)!,
+      ...[water.width, water.height],
+      ...[_style.gather, gatherFrom, gatherTo, _hazeAdded],
+    ]) {
+      shaders.steam.setFloat(i++, value);
+    }
+    for (final (i, image) in [
+      _soft!,
+      _deep!,
+      _relief ?? clouds,
+      clouds,
+    ].indexed) {
+      shaders.steam.setImageSampler(i, image, filterQuality: FilterQuality.low);
+    }
+    canvas.drawRect(part, Paint()..shader = shaders.steam);
   }
 
-  void _paintRelief(Canvas canvas, Rect bounds, double fog) {
+  /// Between which distances from the middle the steam starts to gather or
+  /// ends, where 1 is halfway a side. Thicker steam covers more of the glass.
+  (double, double) _gatherRadii(double fog) {
+    final reach = ui.lerpDouble(0.75, 1.1, fog)!;
+    return _style.gather < 0
+        ? (reach * 0.5, reach * 1.25)
+        : (1.35 * max(0, 0.75 - 0.6 * reach), 1.35);
+  }
+
+  /// What keeps a haze where [SteamStyle.gather] keeps the steam away. Without
+  /// any, wiping there would show nothing.
+  double get _hazeAdded {
+    final thinnest = max(0.0, 1 - 1.7 * _style.gather.abs());
+    return thinnest >= _haze ? 0 : (_haze - thinnest) / (1 - thinnest);
+  }
+
+  /// How large one copy of the water is. On very long photos it is mirrored on
+  /// and on, because stretching it over all of them would make it huge.
+  Size get _waterSize {
     final relief = _relief;
-    if (relief == null) return;
-    final contrast = _style.textureStrength * ui.lerpDouble(0.7, 1.15, fog)!;
-    final offset = 127.5 * (1 - contrast);
-    // On very long photos the texture is mirrored on and on, because stretching
-    // it over all of them would make the water huge.
+    if (relief == null) return _size;
     final across = _size.width / relief.width;
     final down = _size.height / relief.height;
     final scale =
         min(max(across, down), min(across, down) * 1.4) * _textureScale;
-    canvas.drawRect(
-      bounds,
-      Paint()
-        ..shader = ui.ImageShader(
-          relief,
-          TileMode.mirror,
-          TileMode.mirror,
-          scaling(scale, scale),
-          filterQuality: FilterQuality.medium,
-        )
-        ..colorFilter = ColorFilter.matrix([
-          ...[contrast, 0, 0, 0, offset],
-          ...[0, contrast, 0, 0, offset],
-          ...[0, 0, contrast, 0, offset],
-          ...[0, 0, 0, 1, 0],
-        ])
-        ..blendMode = BlendMode.hardLight,
-    );
+    return wholeOf(relief).size * scale;
   }
 
   /// The photo in the light and colour of [style], blurred by [amount] of its
@@ -179,15 +133,17 @@ class GlassBackdrop {
     final scale = min(_blurredLongSide, longSide * 2) / longSide;
     final width = max(1, (photo.width * scale).round());
     final height = max(1, (photo.height * scale).round());
-    final recorder = ui.PictureRecorder();
-    _paintBlurred(
-      Canvas(recorder),
-      photo,
-      Size(width.toDouble(), height.toDouble()),
-      sigma: min(width, height) * amount,
-      filter: _light(style),
+    return drawImageSync(
+      width,
+      height,
+      (canvas) => _paintBlurred(
+        canvas,
+        photo,
+        Size(width.toDouble(), height.toDouble()),
+        sigma: min(width, height) * amount,
+        filter: _light(style),
+      ),
     );
-    return _toImage(recorder, width, height);
   }
 
   static ColorFilter _light(SteamStyle style) {
@@ -212,10 +168,14 @@ class GlassBackdrop {
 
   /// [texture] in grey, less its own blur: only the beads remain, whatever
   /// colour and light the glass was photographed in.
-  static ui.Image _extractRelief(ui.Image texture) {
-    final size = Size(texture.width.toDouble(), texture.height.toDouble());
-    final recorder = ui.PictureRecorder();
-    final canvas = Canvas(recorder);
+  static ui.Image _extractRelief(ui.Image texture) => drawImageSync(
+    texture.width,
+    texture.height,
+    (canvas) => _paintRelief(canvas, texture),
+  );
+
+  static void _paintRelief(Canvas canvas, ui.Image texture) {
+    final size = wholeOf(texture).size;
     const r = 0.2126, g = 0.7152, b = 0.0722;
     canvas.drawImage(
       texture,
@@ -240,7 +200,6 @@ class GlassBackdrop {
         ...[0, 0, 0, 0.5, 0],
       ]),
     );
-    return _toImage(recorder, texture.width, texture.height);
   }
 
   /// Fills [size] with [image], blurred without going dark at the sides.
@@ -264,23 +223,22 @@ class GlassBackdrop {
           image,
           TileMode.mirror,
           TileMode.mirror,
-          scaling(size.width / image.width, size.height / image.height),
+          (Matrix4.identity()..scaleByDouble(
+                size.width / image.width,
+                size.height / image.height,
+                1,
+                1,
+              ))
+              .storage,
           filterQuality: FilterQuality.medium,
         ),
     );
     canvas.restore();
   }
 
-  static ui.Image _toImage(ui.PictureRecorder recorder, int width, int height) {
-    final picture = recorder.endRecording();
-    final image = picture.toImageSync(width, height);
-    picture.dispose();
-    return image;
-  }
-
   void dispose() {
-    _soft.dispose();
-    _deep.dispose();
+    _soft?.dispose();
+    _deep?.dispose();
     _relief?.dispose();
   }
 }

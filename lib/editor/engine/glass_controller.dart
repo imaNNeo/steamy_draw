@@ -8,6 +8,11 @@ import 'package:steamy_draw/editor/engine/glass_backdrop.dart';
 import 'package:steamy_draw/editor/engine/glass_mark.dart';
 import 'package:steamy_draw/editor/engine/steam_look.dart';
 
+/// Tells that something moved on the glass, which happens in every frame.
+class Movement extends ChangeNotifier {
+  void _happened() => notifyListeners();
+}
+
 /// The state of one steamy photo: what is drawn on it and what is running down.
 class GlassController extends ChangeNotifier {
   GlassController({required this.photo, Random? random})
@@ -15,6 +20,10 @@ class GlassController extends ChangeNotifier {
 
   final ui.Image photo;
   final Random _random;
+
+  /// Tells of the finger moving on and the water running. Only the glass needs
+  /// to know, so the buttons and sliders are left alone meanwhile.
+  final Movement movement = Movement();
 
   final List<GlassMark> _marks = [];
 
@@ -98,17 +107,15 @@ class GlassController extends ChangeNotifier {
 
   void extendStroke(Offset point) {
     final stroke = _activeStroke;
-    if (stroke == null) return;
-    if ((point - stroke.points.last).distance < stroke.width * 0.04) return;
-    stroke.points.add(point);
-    notifyListeners();
+    if (stroke == null || !point.isFinite) return;
+    stroke.extendTo(point);
+    movement._happened();
   }
 
   void endStroke() {
     final stroke = _activeStroke;
     if (stroke == null) return;
-    final touched = stroke.toPath().getBounds().inflate(stroke.width / 2);
-    if (!touched.overlaps(Offset.zero & photoSize)) {
+    if (!stroke.bounds.overlaps(Offset.zero & photoSize)) {
       // Entirely beside the photo: nothing to see, so nothing to undo.
       cancelStroke();
       return;
@@ -264,6 +271,8 @@ class GlassController extends ChangeNotifier {
       for (final drop in mark.drops) {
         if (!drop.isRunning) continue;
         moved = true;
+        drop.age += seconds;
+        if (drop.distanceLeft <= 0) continue;
         if (drop.pause > 0) {
           drop.pause -= seconds;
           continue;
@@ -288,7 +297,7 @@ class GlassController extends ChangeNotifier {
         }
       }
     }
-    if (moved) notifyListeners();
+    if (moved) movement._happened();
   }
 
   @override
@@ -296,6 +305,7 @@ class GlassController extends ChangeNotifier {
     _backdrop?.dispose();
     _look?.dispose();
     photo.dispose();
+    movement.dispose();
     super.dispose();
   }
 }

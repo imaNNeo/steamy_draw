@@ -7,6 +7,7 @@ import 'package:steamy_draw/data/repository/app_repository.dart';
 import 'package:steamy_draw/editor/engine/finished_picture.dart';
 import 'package:steamy_draw/editor/engine/finger_text.dart';
 import 'package:steamy_draw/editor/engine/glass_controller.dart';
+import 'package:steamy_draw/editor/engine/glass_shaders.dart';
 import 'package:steamy_draw/editor/engine/steam_look.dart';
 import 'package:steamy_draw/editor/engine/steam_previews.dart';
 import 'package:steamy_draw/editor/result_page.dart';
@@ -60,6 +61,7 @@ class _EditorPageState extends State<EditorPage> {
 
   Future<void> _loadSteams() async {
     final appData = await AppRepository().getAppData();
+    if (GlassShaders.ready == null) await GlassShaders.load();
     if (!mounted) return;
     setState(() => _steams = appData.steams);
     await _selectSteam(_steams.first);
@@ -162,19 +164,22 @@ class _EditorPageState extends State<EditorPage> {
       glass: _glass,
       child: GlassCanvas(glass: _glass),
     );
-    final controls = Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        SteamPanel(
-          glass: _glass,
-          steams: _steams,
-          selected: _glass.look?.slug,
-          loading: _loadingSteam,
-          previews: _previews,
-          onSelected: _selectSteam,
-        ),
-        EditorToolbar(glass: _glass, onWrite: _write, onKeepText: _keepText),
-      ],
+    // Painted apart from the glass, which changes in every frame.
+    final controls = RepaintBoundary(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SteamPanel(
+            glass: _glass,
+            steams: _steams,
+            selected: _glass.look?.slug,
+            loading: _loadingSteam,
+            previews: _previews,
+            onSelected: _selectSteam,
+          ),
+          EditorToolbar(glass: _glass, onWrite: _write, onKeepText: _keepText),
+        ],
+      ),
     );
     final page = Theme(
       data: AppThemes.editor,

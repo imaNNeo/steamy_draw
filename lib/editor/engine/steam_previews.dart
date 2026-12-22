@@ -5,6 +5,7 @@ import 'package:flutter/painting.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:steamy_draw/data/entity/app_data_entity.dart';
 import 'package:steamy_draw/editor/engine/glass_backdrop.dart';
+import 'package:steamy_draw/editor/engine/glass_shaders.dart';
 import 'package:steamy_draw/editor/engine/steam_look.dart';
 
 /// Small pictures of each steam over the user's own photo.
@@ -66,7 +67,12 @@ class SteamPreviews {
     );
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder)..drawImage(_photo, Offset.zero, Paint());
-    backdrop.paint(canvas, _fog);
+    backdrop.paintSteam(
+      canvas,
+      const Rect.fromLTWH(0, 0, _side + 0.0, _side + 0.0),
+      _fog,
+      shaders: GlassShaders.ready,
+    );
     final picture = recorder.endRecording();
     final image = await picture.toImage(_side, _side);
     picture.dispose();

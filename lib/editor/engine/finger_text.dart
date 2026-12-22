@@ -1,7 +1,10 @@
 import 'dart:math';
+import 'dart:ui' show ImageFilter, PictureRecorder;
+import 'dart:ui' as ui show Image;
 
 import 'package:flutter/widgets.dart';
 import 'package:steamy_draw/editor/engine/outline_tracer.dart';
+import 'package:steamy_draw/editor/engine/picture_image.dart';
 import 'package:steamy_draw/editor/engine/writable_text.dart';
 
 /// Handwriting for Persian and Latin letters alike.
@@ -234,9 +237,13 @@ class _Line {
 /// The outline of written words. Its middle is at the origin and its unit is
 /// the width of the finger.
 class TextShape {
-  TextShape._(this.text, this.font, List<List<Offset>> outlines)
-    : path = smoothPath(outlines),
-      _outer = [
+  TextShape._(
+    this.text,
+    this.font,
+    this.path,
+    this.stamp,
+    List<List<Offset>> outlines,
+  ) : _outer = [
         for (final outline in outlines)
           if (_area(outline) > 0) outline,
       ];
@@ -272,15 +279,20 @@ class TextShape {
         [for (final point in outline) _unsteady(point / scale)],
     ];
     final middle = smoothPath(uneven).getBounds().center;
-    return TextShape._(text, font, [
+    final placed = [
       for (final outline in uneven)
         [for (final point in outline) (point - middle) / FingerText.thickness],
-    ]);
+    ];
+    final path = smoothPath(placed);
+    return TextShape._(text, font, path, await TextStamp.of(path), placed);
   }
 
   final String text;
   final FingerFont font;
   final Path path;
+
+  /// A picture of [path] for the mask of what was wiped.
+  final TextStamp stamp;
   final List<List<Offset>> _outer;
 
   /// How wide the finger should be, in photo pixels, for new text on an [area]
@@ -351,4 +363,58 @@ class TextShape {
     }
     return twice / 2;
   }
+}
+
+/// A small picture of letters with a blurred border. Because of that it still
+/// has a smooth outline when much enlarged.
+class TextStamp {
+  TextStamp._(this._image, this._place);
+
+  static Future<TextStamp> of(Path path) async {
+    // Room for the blur.
+    final place = path.getBounds().inflate(0.7);
+    final scale = [
+      16.0,
+      2048 / place.longestSide,
+      sqrt(1.5e6 / (place.width * place.height)),
+    ].reduce(min);
+    final width = (place.width * scale).ceil();
+    final height = (place.height * scale).ceil();
+    final recorder = PictureRecorder();
+    final canvas = Canvas(recorder)
+      ..saveLayer(
+        null,
+        Paint()
+          ..imageFilter = ImageFilter.blur(
+            sigmaX: 0.15 * scale,
+            sigmaY: 0.15 * scale,
+          ),
+      )
+      // Restored before the layer: Impeller blurs by the scale it ends with.
+      ..save()
+      ..scale(width / place.width, height / place.height)
+      ..translate(-place.left, -place.top)
+      ..drawPath(path, Paint()..color = const Color(0xFFFFFFFF));
+    canvas
+      ..restore()
+      ..restore();
+    final picture = recorder.endRecording();
+    try {
+      return TextStamp._(await picture.toImage(width, height), place);
+    } finally {
+      picture.dispose();
+    }
+  }
+
+  final ui.Image _image;
+  final Rect _place;
+
+  void paint(Canvas canvas) => canvas.drawImageRect(
+    _image,
+    wholeOf(_image),
+    _place,
+    Paint()..filterQuality = FilterQuality.medium,
+  );
+
+  void dispose() => _image.dispose();
 }

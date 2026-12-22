@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:steamy_draw/editor/engine/glass_check.dart';
+import 'package:steamy_draw/editor/engine/glass_shaders.dart';
 import 'package:steamy_draw/presentation/app_scroll_behaviour.dart';
 import 'package:steamy_draw/presentation/pages/home/home_page.dart';
 import 'package:steamy_draw/resources.dart';
@@ -13,6 +15,10 @@ void main() {
   }
   LicenseRegistry.addLicense(_fontLicenses);
   runApp(const MyApp());
+  // The first picture has to be on screen before the GPU can be tried out.
+  WidgetsBinding.instance.addPostFrameCallback(
+    (_) => GlassShaders.load(works: canPaintGlass),
+  );
 }
 
 Stream<LicenseEntry> _fontLicenses() async* {

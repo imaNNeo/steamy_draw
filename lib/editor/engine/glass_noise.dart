@@ -1,43 +1,26 @@
 import 'dart:math';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/painting.dart';
+import 'package:steamy_draw/editor/engine/picture_image.dart';
+
+/// Small seamless soft grey clouds. They make fog drift in patches and keep wet
+/// edges from looking cut out. `shaders/clouds.glsl` reads them.
+///
+/// Made when first painted with, and then kept.
+final ui.Image clouds = drawImageSync(
+  _size.toInt() + 2,
+  _size.toInt() + 2,
+  _paintClouds,
+);
 
 const _size = 256.0;
 
-final ui.Image _clouds = _drawClouds();
-
-/// Small seamless soft grey clouds, one repeat covering [period] canvas units.
-///
-/// They make fog drift in patches and keep wet edges from looking cut out.
-ui.Shader cloudShader(double period) {
-  // Turned, so that the grid the clouds were made on doesn't show.
-  final x = period / _size * cos(0.6);
-  final y = period / _size * sin(0.6);
-  return ui.ImageShader(
-    _clouds,
-    TileMode.repeated,
-    TileMode.repeated,
-    scaling(x, x)
-      ..[1] = y
-      ..[4] = -y,
-    filterQuality: FilterQuality.low,
-  );
-}
-
-/// The matrix that makes a shader [x] times wider and [y] times taller.
-Float64List scaling(double x, double y) => Float64List(16)
-  ..[0] = x
-  ..[5] = y
-  ..[10] = 1
-  ..[15] = 1;
-
-ui.Image _drawClouds() {
+void _paintClouds(Canvas canvas) {
   final random = Random(7);
-  final recorder = ui.PictureRecorder();
-  final canvas = Canvas(recorder)
-    ..drawColor(const Color(0xFF808080), BlendMode.src);
+  canvas.drawColor(const Color(0xFF808080), BlendMode.src);
+  // One pixel of the neighbouring repeats shows on every side.
+  canvas.translate(1, 1);
   // Big clouds first, then finer ones over them. Blurring flattens the greys,
   // so each layer is stretched back to full contrast.
   for (final (cells, opacity) in [(5, 1.0), (13, 0.5), (32, 0.3)]) {
@@ -70,8 +53,4 @@ ui.Image _drawClouds() {
     }
     canvas.restore();
   }
-  final picture = recorder.endRecording();
-  final image = picture.toImageSync(_size.toInt(), _size.toInt());
-  picture.dispose();
-  return image;
 }

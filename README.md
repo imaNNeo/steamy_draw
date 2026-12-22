@@ -10,14 +10,17 @@ Needs Flutter 3.47 or newer.
 flutter run                # phone
 flutter run -d chrome      # web
 flutter test
+flutter test --enable-impeller test/glass_renderer_test.dart   # as Android paints
 ```
 
 ## How it is laid out
 
 - `lib/editor/engine`: the glass. `GlassController` holds the state,
-  `GlassRenderer` paints it for both the screen and the saved picture. Geometry
-  is in photo pixels everywhere. `SteamStyle` holds the numbers that make one
-  steam differ from another. `GlassCache` only speeds up the screen.
+  `paintGlass` paints it for both the screen and the saved picture. Geometry is
+  in photo pixels everywhere. `SteamStyle` holds the numbers that make one steam
+  differ from another. `GlassLayers` keeps two pictures: the untouched steam
+  (`shaders/steam.frag`) and a `WipeMask` of what was wiped. `shaders/glass.frag`
+  puts them together and draws the ragged wet borders.
   Typed text is laid out by `FingerText` and traced into a `TextShape`, so that
   letters are ordinary marks.
 - `lib/editor/widgets`: the canvas and its controls.

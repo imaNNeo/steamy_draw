@@ -4,8 +4,8 @@ import 'dart:ui' show lerpDouble;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:steamy_draw/editor/engine/glass_cache.dart';
 import 'package:steamy_draw/editor/engine/glass_controller.dart';
+import 'package:steamy_draw/editor/engine/glass_layers.dart';
 import 'package:steamy_draw/editor/engine/glass_renderer.dart';
 import 'package:steamy_draw/editor/engine/glass_viewport.dart';
 import 'package:steamy_draw/editor/widgets/text_placer.dart';
@@ -26,8 +26,13 @@ class _GlassCanvasState extends State<GlassCanvas>
   /// A second finger this soon after the first means zooming was intended.
   static const _pinchDelay = Duration(milliseconds: 300);
 
+  /// Shorter than this, in screen pixels, a line that the system breaks off was
+  /// the start of its own gesture, such as going back from the edge.
+  static const _systemGesture = 40.0;
+
   late final Ticker _ticker = createTicker(_onTick);
-  late final GlassCache _cache = GlassCache(widget.glass);
+  late final GlassLayers _layers = GlassLayers(widget.glass);
+  late final AppLifecycleListener _lifecycle;
   Duration _lastTick = Duration.zero;
 
   late final AnimationController _backToFit = AnimationController(
@@ -61,15 +66,26 @@ class _GlassCanvasState extends State<GlassCanvas>
   void initState() {
     super.initState();
     widget.glass.addListener(_runWaterIfNeeded);
+    _lifecycle = AppLifecycleListener(onHide: _onHide);
   }
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     widget.glass.removeListener(_runWaterIfNeeded);
     _ticker.dispose();
     _backToFit.dispose();
-    _cache.dispose();
+    _layers.dispose();
     super.dispose();
+  }
+
+  /// Another app takes over: the fingers now on the screen may never be heard of
+  /// again, and the memory is better given back.
+  void _onHide() {
+    _breakOff();
+    _fingers.clear();
+    _pinch = null;
+    _layers.forgetPictures();
   }
 
   void _runWaterIfNeeded() {
@@ -122,10 +138,14 @@ class _GlassCanvasState extends State<GlassCanvas>
   void _onEnd(PointerEvent event) {
     _fingers.remove(event.pointer);
     if (event.pointer == _drawingFinger?.pointer) {
-      _drawingFinger = null;
-      event is PointerUpEvent
-          ? widget.glass.endStroke()
-          : widget.glass.cancelStroke();
+      if (event is PointerUpEvent) {
+        _drawingFinger = null;
+        widget.glass
+          ..extendStroke(_viewport.toPhoto(event.localPosition))
+          ..endStroke();
+      } else {
+        _breakOff();
+      }
     } else if (_pinch?.uses(event.pointer) ?? false) {
       _pinch = null;
       if (_fingers.length >= 2) {
@@ -134,6 +154,17 @@ class _GlassCanvasState extends State<GlassCanvas>
         _fit();
       }
     }
+  }
+
+  /// Ends the stroke without the finger being lifted. What was drawn stays.
+  void _breakOff() {
+    _drawingFinger = null;
+    final stroke = widget.glass.activeStroke;
+    if (stroke == null) return;
+    final length = stroke.bounds.longestSide - stroke.width;
+    length * widget.glass.viewScale < _systemGesture
+        ? widget.glass.cancelStroke()
+        : widget.glass.endStroke();
   }
 
   void _onSignal(PointerSignalEvent event) {
@@ -223,7 +254,7 @@ class _GlassCanvasState extends State<GlassCanvas>
                     widget.glass,
                     viewport,
                     MediaQuery.devicePixelRatioOf(context),
-                    _cache,
+                    _layers,
                   ),
                 ),
               ),
@@ -273,23 +304,26 @@ class _Pinch {
 }
 
 class _GlassPainter extends CustomPainter {
-  _GlassPainter(this.glass, this.viewport, this.pixelRatio, this.cache)
-    : super(repaint: glass);
+  _GlassPainter(this.glass, this.viewport, this.pixelRatio, this.layers)
+    : super(repaint: Listenable.merge([glass, glass.movement]));
 
   final GlassController glass;
   final GlassViewport viewport;
   final double pixelRatio;
-  final GlassCache cache;
+  final GlassLayers layers;
 
   @override
   void paint(Canvas canvas, Size size) {
+    final part = viewport.visiblePart(photo: glass.photoSize, view: size);
+    if (part.isEmpty) return;
     canvas.clipRect(Offset.zero & size);
     viewport.applyTo(canvas);
-    const GlassRenderer().paint(
+    paintGlass(
       canvas,
       glass,
+      layers,
+      part: part,
       scale: viewport.scale * pixelRatio,
-      cache: cache,
     );
   }
 

@@ -2,12 +2,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:steamy_draw/editor/editor_page.dart';
+import 'package:steamy_draw/editor/engine/glass_shaders.dart';
 import 'package:steamy_draw/editor/widgets/glass_canvas.dart';
 import 'package:steamy_draw/resources.dart';
 
 import 'helpers.dart';
 
 void main() {
+  setUpAll(GlassShaders.load);
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   Future<void> settle(WidgetTester tester) async {
