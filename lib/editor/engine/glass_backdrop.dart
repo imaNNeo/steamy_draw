@@ -10,21 +10,27 @@ import 'package:steamy_draw/editor/engine/steam_look.dart';
 /// The slow part, blurring, happens once here. [paint] only stacks the results,
 /// for any amount of fog.
 class GlassBackdrop {
-  GlassBackdrop({required ui.Image photo, required SteamLook look})
-    : _size = Size(photo.width.toDouble(), photo.height.toDouble()),
-      _style = look.style,
-      _soft = _blurPhoto(photo, look.style, look.style.blur * 0.3),
-      _deep = _blurPhoto(photo, look.style, look.style.blur),
-      _relief = switch (look.texture) {
-        null => null,
-        final texture => _extractRelief(texture),
-      };
+  /// [closeUp] enlarges the water, for a picture too small to show it.
+  GlassBackdrop({
+    required ui.Image photo,
+    required SteamLook look,
+    double closeUp = 1,
+  }) : _size = Size(photo.width.toDouble(), photo.height.toDouble()),
+       _style = look.style,
+       _textureScale = look.style.textureScale * closeUp,
+       _soft = _blurPhoto(photo, look.style, look.style.blur * 0.3),
+       _deep = _blurPhoto(photo, look.style, look.style.blur),
+       _relief = switch (look.texture) {
+         null => null,
+         final texture => _extractRelief(texture),
+       };
 
   /// Blurred pictures hold no detail, so they are kept this small.
   static const _blurredLongSide = 640.0;
 
   final Size _size;
   final SteamStyle _style;
+  final double _textureScale;
 
   /// The photo a little and fully out of focus, for thin and thick fog.
   final ui.Image _soft;
@@ -35,10 +41,67 @@ class GlassBackdrop {
 
   void paint(Canvas canvas, double fog) {
     final bounds = Offset.zero & _size;
+    final gathered = _style.gather != 0;
+    if (gathered) canvas.saveLayer(bounds, Paint());
     _paintPhoto(canvas, bounds, _soft, 1);
     _paintPhoto(canvas, bounds, _deep, fog * (2 - fog));
     _paintFog(canvas, bounds, fog);
     _paintRelief(canvas, bounds, fog);
+    if (gathered) {
+      _keepGathered(canvas, bounds, fog);
+      canvas.restore();
+    }
+  }
+
+  /// Leaves the photo clear where [SteamStyle.gather] keeps the steam away.
+  ///
+  /// The mask is an oval gradient with clouds in it, sharpened, so that its
+  /// border is ragged like the edge of a breath or of growing ice.
+  void _keepGathered(Canvas canvas, Rect bounds, double fog) {
+    final gather = _style.gather;
+    // Thicker steam also covers more of the glass.
+    final reach = ui.lerpDouble(0.75, 1.1, fog)!;
+    final share = gather.abs();
+    canvas.saveLayer(
+      bounds,
+      Paint()
+        ..blendMode = BlendMode.dstIn
+        ..colorFilter = ColorFilter.matrix([
+          ...[0, 0, 0, 0, 0],
+          ...[0, 0, 0, 0, 0],
+          ...[0, 0, 0, 0, 0],
+          ...[2.4 * share, 0, 0, 0, (1 - 1.7 * share) * 255],
+        ]),
+    );
+    canvas.save();
+    canvas.translate(bounds.center.dx, bounds.center.dy);
+    canvas.scale(bounds.width / 2, bounds.height / 2);
+    const steamed = Color(0xFFFFFFFF), clear = Color(0xFF000000);
+    canvas.drawRect(
+      const Rect.fromLTRB(-1, -1, 1, 1),
+      Paint()
+        ..shader = gather < 0
+            ? ui.Gradient.radial(
+                Offset.zero,
+                reach * 1.25,
+                [steamed, clear],
+                [0.4, 1],
+              )
+            : ui.Gradient.radial(
+                Offset.zero,
+                1.35,
+                [clear, steamed],
+                [max(0, 0.75 - 0.6 * reach), 1],
+              ),
+    );
+    canvas.restore();
+    canvas.drawRect(
+      bounds,
+      Paint()
+        ..shader = cloudShader(_size.shortestSide * 1.2)
+        ..color = const Color(0x4D000000),
+    );
+    canvas.restore();
   }
 
   void _paintPhoto(Canvas canvas, Rect bounds, ui.Image image, double opacity) {
@@ -80,7 +143,7 @@ class GlassBackdrop {
     final across = _size.width / relief.width;
     final down = _size.height / relief.height;
     final scale =
-        min(max(across, down), min(across, down) * 1.4) * _style.textureScale;
+        min(max(across, down), min(across, down) * 1.4) * _textureScale;
     canvas.drawRect(
       bounds,
       Paint()
@@ -104,7 +167,8 @@ class GlassBackdrop {
   /// The photo in the light and colour of [style], blurred by [amount] of its
   /// shortest side.
   static ui.Image _blurPhoto(ui.Image photo, SteamStyle style, double amount) {
-    final scale = _blurredLongSide / max(photo.width, photo.height);
+    final longSide = max(photo.width, photo.height);
+    final scale = min(_blurredLongSide, longSide * 2) / longSide;
     final width = max(1, (photo.width * scale).round());
     final height = max(1, (photo.height * scale).round());
     final recorder = ui.PictureRecorder();

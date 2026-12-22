@@ -14,6 +14,9 @@ class AppTexts {
   static const String redo = 'انجام دوباره';
   static const String startOver = 'از نو';
   static const String brushSize = 'اندازه قلم';
+  static const String steam = 'بخار';
+  static const String steamLoadFailed =
+      'این بخار باز نشد. اینترنت را بررسی کنید و دوباره امتحان کنید.';
   static const String fog = 'غلظت بخار';
 
   static const String showWholePhoto = 'نمایش کامل عکس';

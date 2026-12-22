@@ -9,9 +9,14 @@ ImageProvider imageProviderFor(String source) => source.startsWith('http')
     ? CachedNetworkImageProvider(source)
     : AssetImage(source) as ImageProvider;
 
-/// Decodes [source] for drawing on a canvas. The caller owns the image.
-Future<ui.Image> loadUiImage(String source) {
-  final stream = imageProviderFor(source).resolve(ImageConfiguration.empty);
+/// Decodes [source] for drawing on a canvas, scaled down to [maxHeight] if that
+/// is given. The caller owns the image.
+Future<ui.Image> loadUiImage(String source, {int? maxHeight}) {
+  final stream = ResizeImage.resizeIfNeeded(
+    null,
+    maxHeight,
+    imageProviderFor(source),
+  ).resolve(ImageConfiguration.empty);
   final completer = Completer<ui.Image>();
   late final ImageStreamListener listener;
   listener = ImageStreamListener(

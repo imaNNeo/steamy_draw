@@ -1,7 +1,11 @@
+import 'package:steamy_draw/data/entity/steam_style.dart';
+import 'package:steamy_draw/resources.dart';
+
 /// Content that can grow without an app release.
 ///
 /// Image fields hold either an asset path (bundled content) or an absolute URL
-/// (content that came from the server).
+/// (content that came from the server). Entries that this version cannot read are
+/// left out, so that newer content never breaks an older app.
 class AppDataEntity {
   final List<Background> defaultBackgrounds;
   final List<Steam> steams;
@@ -21,16 +25,21 @@ class AppDataEntity {
     String? imageBaseUrl,
   }) {
     return AppDataEntity(
-      defaultBackgrounds: [
-        for (final item in json['default_backgrounds'] as List)
-          Background.fromJson(item as Map<String, dynamic>, imageBaseUrl),
-      ],
-      steams: [
-        for (final item in json['steams'] as List)
-          Steam.fromJson(item as Map<String, dynamic>, imageBaseUrl),
-      ],
-      config: Config.fromJson(json['config'] as Map<String, dynamic>),
-      expiresAfter: json['expires_after'] as int,
+      defaultBackgrounds: _readable(
+        json['default_backgrounds'],
+        (item) => Background.tryParse(item, imageBaseUrl),
+        slugOf: (b) => b.slug,
+      ),
+      steams: _readable(
+        json['steams'],
+        (item) => Steam.tryParse(item, imageBaseUrl),
+        slugOf: (s) => s.slug,
+      ),
+      config: Config.fromJson(json['config']),
+      expiresAfter: switch (json['expires_after']) {
+        final int milliseconds => milliseconds,
+        _ => const Duration(days: 1).inMilliseconds,
+      },
     );
   }
 
@@ -62,8 +71,27 @@ class AppDataEntity {
   }
 }
 
+/// The entries of [list] that [tryParse] understands, one for each slug.
+List<T> _readable<T>(
+  Object? list,
+  T? Function(Map<Object?, Object?> item) tryParse, {
+  required String Function(T entry) slugOf,
+}) {
+  final slugs = <String>{};
+  return [
+    if (list is List)
+      for (final item in list)
+        if (item is Map)
+          if (tryParse(item) case final entry? when slugs.add(slugOf(entry)))
+            entry,
+  ];
+}
+
+bool _isUrl(String path) =>
+    path.startsWith('https://') || path.startsWith('http://');
+
 String _resolve(String path, String? baseUrl) =>
-    baseUrl == null || path.startsWith('http') ? path : '$baseUrl/$path';
+    baseUrl == null || _isUrl(path) ? path : '$baseUrl/$path';
 
 class Background {
   final String slug;
@@ -78,13 +106,22 @@ class Background {
     required this.thumbnail,
   });
 
-  factory Background.fromJson(Map<String, dynamic> json, [String? baseUrl]) =>
-      Background(
-        slug: json['slug'] as String,
-        name: json['name'] as String,
-        image: _resolve(json['image'] as String, baseUrl),
-        thumbnail: _resolve(json['thumbnail'] as String, baseUrl),
-      );
+  static Background? tryParse(Map<Object?, Object?> json, [String? baseUrl]) =>
+      switch (json) {
+        {
+          'slug': final String slug,
+          'name': final String name,
+          'image': final String image,
+          'thumbnail': final String thumbnail,
+        } =>
+          Background(
+            slug: slug,
+            name: name,
+            image: _resolve(image, baseUrl),
+            thumbnail: _resolve(thumbnail, baseUrl),
+          ),
+        _ => null,
+      };
 
   Map<String, dynamic> toJson() => {
     'slug': slug,
@@ -94,31 +131,53 @@ class Background {
   };
 }
 
+/// A kind of steam to choose from.
 class Steam {
   final String slug;
-  final String landscape;
-  final String portrait;
-  final String thumbnail;
+
+  /// In Persian, for the user.
+  final String name;
+
+  /// Pictures of the water on the glass, for wide and for tall photos. Null is
+  /// fog without visible water.
+  final String? landscape;
+  final String? portrait;
+
+  final SteamStyle style;
 
   const Steam({
     required this.slug,
-    required this.landscape,
-    required this.portrait,
-    required this.thumbnail,
+    required this.name,
+    this.landscape,
+    this.portrait,
+    this.style = const SteamStyle(),
   });
 
-  factory Steam.fromJson(Map<String, dynamic> json, [String? baseUrl]) => Steam(
-    slug: json['slug'] as String,
-    landscape: _resolve(json['landscape'] as String, baseUrl),
-    portrait: _resolve(json['portrait'] as String, baseUrl),
-    thumbnail: _resolve(json['thumbnail'] as String, baseUrl),
-  );
+  /// Only the slug has to be there. A single picture serves both ways round.
+  static Steam? tryParse(Map<Object?, Object?> json, [String? baseUrl]) {
+    final slug = json['slug'];
+    if (slug is! String || slug.isEmpty) return null;
+    final landscape = json['landscape'] ?? json['portrait'];
+    final portrait = json['portrait'] ?? json['landscape'];
+    if (landscape is! String? || portrait is! String?) return null;
+    return Steam(
+      slug: slug,
+      name: switch (json['name']) {
+        final String name when name.isNotEmpty => name,
+        _ => AppTexts.steam,
+      },
+      landscape: landscape == null ? null : _resolve(landscape, baseUrl),
+      portrait: portrait == null ? null : _resolve(portrait, baseUrl),
+      style: SteamStyle.fromJson(json['style']),
+    );
+  }
 
   Map<String, dynamic> toJson() => {
     'slug': slug,
-    'landscape': landscape,
-    'portrait': portrait,
-    'thumbnail': thumbnail,
+    'name': name,
+    'landscape': ?landscape,
+    'portrait': ?portrait,
+    'style': style.toJson(),
   };
 }
 
@@ -127,8 +186,12 @@ class Config {
 
   const Config({required this.instagramId});
 
-  factory Config.fromJson(Map<String, dynamic> json) =>
-      Config(instagramId: json['instagram_id'] as String);
+  factory Config.fromJson(Object? json) => Config(
+    instagramId: switch (json) {
+      {'instagram_id': final String id} => id,
+      _ => '',
+    },
+  );
 
   Map<String, dynamic> toJson() => {'instagram_id': instagramId};
 }

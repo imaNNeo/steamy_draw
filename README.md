@@ -25,6 +25,15 @@ flutter test
   The file ships inside the app, and new entries on the `master` branch reach
   installed apps without a release.
 
+## Adding a steam
+
+Add an entry to `steams` in `statics/app_data.json`. Only `slug` is required;
+give it a Persian `name` too. `landscape` and `portrait` are pictures of water on
+glass (one of them is enough, none is plain fog), and `style` holds the numbers
+explained in `SteamStyle`. Keep existing slugs: a server entry with the slug of a
+bundled steam is ignored. `tool/make_steam_textures.py` draws the textures that
+are not photos.
+
 ## Release signing
 
 Create `android/key.properties` (never committed) with `keyAlias`,

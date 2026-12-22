@@ -160,6 +160,28 @@ void main() {
     }
   });
 
+  test('gathered steam leaves the rest of the glass clear', () async {
+    Future<(Color, Color)> middleAndCorner(double gather) async {
+      final glass = await glassOver(
+        (canvas) => canvas.drawColor(const Color(0xFF101010), BlendMode.src),
+        look: SteamLook(
+          slug: 'x',
+          style: SteamStyle(gather: gather),
+        ),
+      );
+      final image = await export(glass);
+      return (await pixelAt(image, 200, 150), await pixelAt(image, 2, 2));
+    }
+
+    const photo = Color(0xFF101010);
+    final (breath, clearCorner) = await middleAndCorner(-1);
+    expect(breath.r, greaterThan(photo.r + 0.3));
+    expect(clearCorner, photo);
+    final (clearMiddle, ice) = await middleAndCorner(1);
+    expect(clearMiddle, photo);
+    expect(ice.r, greaterThan(photo.r + 0.3));
+  });
+
   test('undo restores the steam exactly', () async {
     final glass = await glassOver(rainbow);
     final cache = GlassCache(glass);

@@ -6,6 +6,7 @@ import 'package:steamy_draw/data/repository/app_repository.dart';
 import 'package:steamy_draw/editor/engine/finished_picture.dart';
 import 'package:steamy_draw/editor/engine/glass_controller.dart';
 import 'package:steamy_draw/editor/engine/steam_look.dart';
+import 'package:steamy_draw/editor/engine/steam_previews.dart';
 import 'package:steamy_draw/editor/result_page.dart';
 import 'package:steamy_draw/editor/widgets/confirm_leave_dialog.dart';
 import 'package:steamy_draw/editor/widgets/editor_toolbar.dart';
@@ -27,6 +28,7 @@ class EditorPage extends StatefulWidget {
 
 class _EditorPageState extends State<EditorPage> {
   late final GlassController _glass = GlassController(photo: widget.photo);
+  late final SteamPreviews _previews = SteamPreviews(widget.photo);
   List<Steam> _steams = const [];
   String? _wantedSteam;
 
@@ -38,6 +40,7 @@ class _EditorPageState extends State<EditorPage> {
 
   @override
   void dispose() {
+    _previews.dispose();
     _glass.dispose();
     super.dispose();
   }
@@ -50,7 +53,7 @@ class _EditorPageState extends State<EditorPage> {
   }
 
   Future<void> _selectSteam(Steam steam) async {
-    _wantedSteam = steam.slug;
+    setState(() => _wantedSteam = steam.slug);
     try {
       final look = await SteamLook.load(
         steam,
@@ -65,7 +68,9 @@ class _EditorPageState extends State<EditorPage> {
       _glass.look = look;
       previous?.dispose();
     } catch (_) {
-      if (mounted) _showMessage(AppTexts.imageLoadFailed);
+      if (!mounted || _wantedSteam != steam.slug) return;
+      setState(() => _wantedSteam = _glass.look?.slug);
+      _showMessage(AppTexts.steamLoadFailed);
     }
   }
 
@@ -99,7 +104,13 @@ class _EditorPageState extends State<EditorPage> {
     final controls = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        SteamPanel(glass: _glass, steams: _steams, onSelected: _selectSteam),
+        SteamPanel(
+          glass: _glass,
+          steams: _steams,
+          selected: _wantedSteam,
+          previews: _previews,
+          onSelected: _selectSteam,
+        ),
         EditorToolbar(glass: _glass),
       ],
     );
