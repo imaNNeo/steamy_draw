@@ -1,5 +1,5 @@
 import 'dart:math';
-import 'dart:ui' show ImageFilter, PictureRecorder;
+import 'dart:ui' show PictureRecorder;
 import 'dart:ui' as ui show Image;
 
 import 'package:flutter/widgets.dart';
@@ -380,27 +380,33 @@ class TextStamp {
     ].reduce(min);
     final width = (place.width * scale).ceil();
     final height = (place.height * scale).ceil();
+    final sharp = await _draw(width, height, (canvas) {
+      canvas.scale(width / place.width, height / place.height);
+      canvas.translate(-place.left, -place.top);
+      canvas.drawPath(path, Paint()..color = const Color(0xFFFFFFFF));
+    });
+    try {
+      final blurred = await _draw(
+        width,
+        height,
+        (canvas) => drawBlurred(canvas, sharp, 0.15 * scale),
+      );
+      return TextStamp._(blurred, place);
+    } finally {
+      sharp.dispose();
+    }
+  }
+
+  static Future<ui.Image> _draw(
+    int width,
+    int height,
+    void Function(Canvas canvas) paint,
+  ) async {
     final recorder = PictureRecorder();
-    final canvas = Canvas(recorder)
-      ..saveLayer(
-        null,
-        Paint()
-          ..imageFilter = ImageFilter.blur(
-            sigmaX: 0.15 * scale,
-            sigmaY: 0.15 * scale,
-          ),
-      )
-      // Restored before the layer: Impeller blurs by the scale it ends with.
-      ..save()
-      ..scale(width / place.width, height / place.height)
-      ..translate(-place.left, -place.top)
-      ..drawPath(path, Paint()..color = const Color(0xFFFFFFFF));
-    canvas
-      ..restore()
-      ..restore();
+    paint(Canvas(recorder));
     final picture = recorder.endRecording();
     try {
-      return TextStamp._(await picture.toImage(width, height), place);
+      return await picture.toImage(width, height);
     } finally {
       picture.dispose();
     }

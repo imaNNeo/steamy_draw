@@ -18,9 +18,9 @@ class GlassShaders {
   static GlassShaders? _ready;
 
   static Future<void>? _loading;
-  static const _patience = Duration(seconds: 8);
 
-  /// [works] tries the shaders out on the phone at hand.
+  /// [works] tries the shaders out on the phone at hand. They are in use while
+  /// it does, because a slow phone is no reason to do without them.
   static Future<void> load({Future<bool> Function()? works}) =>
       _loading ??= _load(works);
 
@@ -31,7 +31,7 @@ class GlassShaders {
         await ui.FragmentProgram.fromAsset('shaders/glass.frag'),
       );
       if (works == null) return;
-      if (!await works().timeout(_patience)) _ready = null;
+      if (!await works()) _ready = null;
     } catch (_) {
       _ready = null;
     }

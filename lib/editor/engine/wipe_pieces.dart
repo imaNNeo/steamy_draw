@@ -174,17 +174,9 @@ class _StrokeLine {
     final left = (area.left * scale).floor(), top = (area.top * scale).floor();
     final width = (area.right * scale).ceil() - left;
     final height = (area.bottom * scale).ceil() - top;
-    final image = drawImageSync(width, height, (canvas) {
+    final sharp = drawImageSync(width, height, (canvas) {
       canvas.translate(-left.toDouble(), -top.toDouble());
       canvas.scale(scale);
-      canvas.saveLayer(
-        null,
-        Paint()
-          ..imageFilter = ImageFilter.blur(
-            sigmaX: shape.blur,
-            sigmaY: shape.blur,
-          ),
-      );
       final brush = Paint()
         ..color = const Color(0xFFFFFFFF)
         ..style = PaintingStyle.stroke
@@ -204,8 +196,13 @@ class _StrokeLine {
           Paint()..color = brush.color,
         );
       }
-      canvas.restore();
     });
+    final image = drawImageSync(
+      width,
+      height,
+      (canvas) => drawBlurred(canvas, sharp, shape.blur * scale),
+    );
+    sharp.dispose();
     return _StrokePiece(
       shape,
       image,

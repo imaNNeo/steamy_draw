@@ -184,15 +184,12 @@ ui.Image _shineFor(double radius) {
 
 void _paintShine(Canvas canvas) {
   final shape = Path()..addPolygon(_outline, true);
-  Paint blurred(double sigma) =>
-      Paint()..imageFilter = ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma);
-
-  canvas.saveLayer(null, blurred(0.22));
   canvas.drawPath(
     shape.shift(const Offset(0, 0.28)),
-    Paint()..color = const Color(0x59000000),
+    Paint()
+      ..color = const Color(0x59000000)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 0.22),
   );
-  canvas.restore();
   // No shadow in front of the bead.
   canvas.drawPath(shape, Paint()..blendMode = BlendMode.clear);
 
@@ -218,14 +215,14 @@ void _paintShine(Canvas canvas) {
       ),
   );
 
-  canvas.saveLayer(null, blurred(0.08));
   canvas.drawOval(
     Rect.fromCenter(
       center: const Offset(-0.32, -0.42),
       width: 0.42,
       height: 0.62,
     ),
-    Paint()..color = const Color(0xE6FFFFFF),
+    Paint()
+      ..color = const Color(0xE6FFFFFF)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 0.08),
   );
-  canvas.restore();
 }
