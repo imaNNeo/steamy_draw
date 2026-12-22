@@ -1,11 +1,11 @@
-import 'dart:typed_data';
-
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:steamy_draw/editor/engine/export_shape.dart';
 import 'package:steamy_draw/editor/engine/finished_picture.dart';
 import 'package:steamy_draw/editor/sharing/picture_outlet.dart';
 import 'package:steamy_draw/editor/sharing/result_controller.dart';
 import 'package:steamy_draw/editor/widgets/confirm_leave_dialog.dart';
+import 'package:steamy_draw/editor/widgets/floating_styles.dart';
 import 'package:steamy_draw/editor/widgets/result_actions.dart';
 import 'package:steamy_draw/editor/widgets/scroll_edge_fade.dart';
 import 'package:steamy_draw/editor/widgets/shape_picker.dart';
@@ -100,9 +100,24 @@ class _ResultPageState extends State<ResultPage> {
     final result = _result;
     final preview = Column(
       children: [
-        const Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: BackButton(),
+        Padding(
+          padding: const EdgeInsets.all(12),
+          child: SizedBox(
+            height: FloatingStyles.size,
+            child: NavigationToolbar(
+              leading: BackButton(
+                style: FloatingStyles.round.copyWith(
+                  backgroundColor: const WidgetStatePropertyAll(
+                    AppColors.panel,
+                  ),
+                ),
+              ),
+              middle: const Text(
+                AppTexts.ready,
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+              ),
+            ),
+          ),
         ),
         Expanded(
           child: Padding(
@@ -131,7 +146,7 @@ class _ResultPageState extends State<ResultPage> {
           onSelected: _choose,
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
           child: ResultActions(
             key: ValueKey(_shape),
             result: result,
@@ -141,11 +156,15 @@ class _ResultPageState extends State<ResultPage> {
       ],
     );
     return Theme(
-      data: AppThemes.editor,
+      data: AppThemes.night,
       child: Scaffold(
         // Only colours the status bar. The back button sits above the picture,
         // which leaves the full height to the actions in landscape.
-        appBar: AppBar(toolbarHeight: 0, automaticallyImplyLeading: false),
+        appBar: AppBar(
+          toolbarHeight: 0,
+          automaticallyImplyLeading: false,
+          systemOverlayStyle: SystemUiOverlayStyle.light,
+        ),
         body: SafeArea(
           child: LayoutBuilder(
             builder: (context, constraints) =>
@@ -198,15 +217,18 @@ class _Preview extends StatelessWidget {
         (MediaQuery.sizeOf(context).longestSide *
                 MediaQuery.devicePixelRatioOf(context))
             .ceil();
-    return Image(
-      image: ResizeImage(
-        MemoryImage(bytes),
-        width: longestSide,
-        height: longestSide,
-        policy: ResizeImagePolicy.fit,
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(28),
+      child: Image(
+        image: ResizeImage(
+          MemoryImage(bytes),
+          width: longestSide,
+          height: longestSide,
+          policy: ResizeImagePolicy.fit,
+        ),
+        gaplessPlayback: true,
+        semanticLabel: AppTexts.finishedPicture,
       ),
-      gaplessPlayback: true,
-      semanticLabel: AppTexts.finishedPicture,
     );
   }
 }

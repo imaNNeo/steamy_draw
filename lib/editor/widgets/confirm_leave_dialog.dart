@@ -10,7 +10,7 @@ Future<bool> confirmLeave(
   final leave = await showDialog<bool>(
     context: context,
     builder: (_) => Theme(
-      data: AppThemes.editor,
+      data: AppThemes.night,
       child: Builder(
         builder: (context) => AlertDialog(
           scrollable: true,

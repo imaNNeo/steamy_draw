@@ -44,7 +44,7 @@ void main() {
     var selected = initial;
     await tester.pumpWidget(
       MaterialApp(
-        theme: AppThemes.editor,
+        theme: AppThemes.night,
         home: Directionality(
           textDirection: TextDirection.rtl,
           child: MediaQuery(
@@ -167,7 +167,7 @@ void main() {
 
   testWidgets('every bundled name fits, also in larger text', (tester) async {
     await tester.runAsync(
-      () => loadFont('IranSans', 'assets/fonts/iransans-bold.ttf'),
+      () => loadFont('Vazirmatn', 'assets/fonts/vazirmatn-bold.ttf'),
     );
     final bundled = (await tester.runAsync(
       () => BundledDataSource().getAppData(),

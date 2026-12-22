@@ -40,7 +40,7 @@ class ResultNotice extends StatelessWidget {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(icon, color: isError ? foreground : AppColors.secondary),
+                  Icon(icon, color: isError ? foreground : AppColors.accent),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Column(

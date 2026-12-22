@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:steamy_draw/editor/editor_page.dart';
 import 'package:steamy_draw/editor/engine/glass_shaders.dart';
-import 'package:steamy_draw/editor/widgets/steam_strip.dart';
 import 'package:steamy_draw/resources.dart';
 
 import 'helpers.dart';
@@ -58,6 +57,7 @@ void main() {
   }
 
   Future<void> tap(WidgetTester tester, String tooltip) async {
+    if (tooltip == AppTexts.writeText) await openSettings(tester);
     await tester.tap(find.byTooltip(tooltip));
     await settle(tester);
   }
@@ -122,25 +122,21 @@ void main() {
     tester,
   ) async {
     await openEditor(tester);
-    String? selected() =>
-        tester.widget<SteamStrip>(find.byType(SteamStrip)).selected;
-    final other = tester.getCenter(find.byType(SteamStrip));
-    final before = selected();
-    expect(before, isNotNull);
-
     await tap(tester, AppTexts.writeText);
     await type(tester, 'سلام');
+    final cancel = tester
+        .getSize(find.byType(EditorPage))
+        .bottomRight(const Offset(-40, -40));
     await tester.tap(find.byTooltip(AppTexts.putOnGlass));
     for (var i = 0; i < 4; i++) {
       await tester.pump(const Duration(milliseconds: 60));
-      await tester.tapAt(other);
+      await tester.tapAt(cancel);
     }
     await settle(tester);
-    expect(selected(), before);
     expect(find.byTooltip(AppTexts.keepText), findsOneWidget);
 
-    await tester.tapAt(other);
+    await tester.tapAt(cancel);
     await settle(tester);
-    expect(selected(), isNot(before));
+    expect(find.byTooltip(AppTexts.keepText), findsNothing);
   });
 }

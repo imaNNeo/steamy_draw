@@ -8,14 +8,19 @@ import 'package:steamy_draw/editor/engine/glass_controller.dart';
 import 'package:steamy_draw/editor/engine/glass_layers.dart';
 import 'package:steamy_draw/editor/engine/glass_renderer.dart';
 import 'package:steamy_draw/editor/engine/glass_viewport.dart';
+import 'package:steamy_draw/editor/widgets/floating_styles.dart';
 import 'package:steamy_draw/editor/widgets/text_placer.dart';
 import 'package:steamy_draw/resources.dart';
 
 /// The glass on screen: one finger wipes it, two fingers zoom and move it.
 class GlassCanvas extends StatefulWidget {
-  const GlassCanvas({super.key, required this.glass});
+  const GlassCanvas({super.key, required this.glass, this.fill = false});
 
   final GlassController glass;
+
+  /// Whether the photo fills all of the widget, cut off where it has another
+  /// shape. It can't be zoomed then.
+  final bool fill;
 
   @override
   State<GlassCanvas> createState() => _GlassCanvasState();
@@ -57,7 +62,9 @@ class _GlassCanvasState extends State<GlassCanvas>
   GlassViewport get _viewport => GlassViewport.zoomed(
     photo: _photo,
     view: _view,
-    zoom: _zoom,
+    zoom: widget.fill
+        ? GlassViewport.fillingZoom(photo: _photo, view: _view)
+        : _zoom,
     photoPoint: _center,
     viewPoint: _view.center(Offset.zero),
   );
@@ -114,6 +121,8 @@ class _GlassCanvasState extends State<GlassCanvas>
     if (_fingers.length == 1) {
       _drawingFinger = event;
       widget.glass.startStroke(_viewport.toPhoto(event.localPosition));
+    } else if (widget.fill) {
+      return;
     } else if (first == null) {
       _startPinch();
     } else if (event.timeStamp - first.timeStamp < _pinchDelay ||
@@ -175,7 +184,7 @@ class _GlassCanvasState extends State<GlassCanvas>
       PointerScaleEvent() => event.scale,
       _ => null,
     };
-    if (factor == null || _drawingFinger != null) return;
+    if (factor == null || _drawingFinger != null || widget.fill) return;
     _backToFit.stop();
     _show(
       _zoom * factor,
@@ -269,9 +278,10 @@ class _GlassCanvasState extends State<GlassCanvas>
             ),
             if (_zoom > 1)
               PositionedDirectional(
-                start: 8,
-                bottom: 8,
-                child: IconButton.filledTonal(
+                end: 12 + MediaQuery.paddingOf(context).horizontal / 2,
+                bottom: 12 + MediaQuery.paddingOf(context).bottom,
+                child: IconButton(
+                  style: FloatingStyles.round,
                   tooltip: AppTexts.showWholePhoto,
                   icon: const Icon(Icons.fit_screen),
                   onPressed: _fit,

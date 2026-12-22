@@ -77,7 +77,7 @@ class _ResultActionsState extends State<ResultActions> {
   }
 
   static final ButtonStyle _bigButton = FilledButton.styleFrom(
-    minimumSize: const Size(48, 52),
+    minimumSize: const Size(48, 56),
     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
   );
 

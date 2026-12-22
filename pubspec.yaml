@@ -31,7 +31,12 @@ dev_dependencies:
 flutter_launcher_icons:
   android: "launcher_icon"
   ios: true
-  image_path: "assets/icon/ic_launcher.png"
+  image_path: "assets/icon/icon.png"
+  remove_alpha_ios: true
+  adaptive_icon_background: "assets/icon/background.png"
+  adaptive_icon_foreground: "assets/icon/foreground.png"
+  adaptive_icon_foreground_inset: 0
+  adaptive_icon_monochrome: "assets/icon/monochrome.png"
 
 flutter:
   uses-material-design: true
@@ -41,7 +46,7 @@ flutter:
     - shaders/glass.frag
 
   assets:
-    - assets/images/
+    - assets/icon/icon.png
     - assets/licenses/
     # Bundled so the app works offline. The same files are served from GitHub.
     - statics/app_data.json
@@ -49,11 +54,13 @@ flutter:
     - statics/images/steams/
 
   fonts:
-    - family: IranSans
+    - family: Vazirmatn
       fonts:
-        - asset: assets/fonts/iransans.ttf
-        - asset: assets/fonts/iransans-bold.ttf
+        - asset: assets/fonts/vazirmatn.ttf
+        - asset: assets/fonts/vazirmatn-bold.ttf
           weight: 700
+        - asset: assets/fonts/vazirmatn-black.ttf
+          weight: 900
     - family: Mikhak
       fonts:
         - asset: assets/fonts/mikhak.ttf

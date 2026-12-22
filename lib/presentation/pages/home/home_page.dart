@@ -1,14 +1,15 @@
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:steamy_draw/data/entity/app_data_entity.dart';
 import 'package:steamy_draw/data/repository/app_repository.dart';
 import 'package:steamy_draw/editor/editor_page.dart';
 import 'package:steamy_draw/editor/engine/photo_loader.dart';
-import 'package:steamy_draw/presentation/pages/bg_chooser/bg_chooser_dialog.dart';
-import 'package:steamy_draw/presentation/pages/widget/main_button.dart';
+import 'package:steamy_draw/presentation/pages/home/home_glass.dart';
+import 'package:steamy_draw/presentation/pages/home/start_card.dart';
 import 'package:steamy_draw/resources.dart';
 import 'package:steamy_draw/utils/images.dart';
 
@@ -19,120 +20,103 @@ class HomePage extends StatefulWidget {
   State<HomePage> createState() => _HomePageState();
 }
 
-class _HomePageState extends State<HomePage>
-    with SingleTickerProviderStateMixin {
-  late AnimationController pageStartController;
-  late Animation<Offset> firstButtonAnim;
-  late Animation<Offset> secondButtonAnim;
+class _HomePageState extends State<HomePage> {
+  AppDataEntity? _appData;
 
   @override
   void initState() {
     super.initState();
     AppRepository().refreshInBackground();
-    pageStartController = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 2),
-    );
-    firstButtonAnim =
-        Tween<Offset>(begin: const Offset(1.5, 0.0), end: Offset.zero).animate(
-          CurvedAnimation(
-            parent: pageStartController,
-            curve: const Interval(0.1, 0.3, curve: Curves.ease),
-          ),
-        );
-    secondButtonAnim =
-        Tween<Offset>(begin: const Offset(-1.5, 0.0), end: Offset.zero).animate(
-          CurvedAnimation(
-            parent: pageStartController,
-            curve: const Interval(0.2, 0.4, curve: Curves.ease),
-          ),
-        );
-    pageStartController.forward();
+    _loadAppData();
     _reopenLostPhoto();
   }
 
-  @override
-  void dispose() {
-    pageStartController.dispose();
-    super.dispose();
+  Future<void> _loadAppData() async {
+    final appData = await AppRepository().getAppData();
+    if (mounted) setState(() => _appData = appData);
+  }
+
+  /// How much of the screen the card takes.
+  static const _cardWidth = 380.0;
+  static const _cardHeight = 300.0;
+
+  static bool _isSideBySide(Size size) =>
+      size.width > size.height && size.width >= 560;
+
+  Rect _heartArea(Size size) {
+    final padding = MediaQuery.paddingOf(context);
+    final free = _isSideBySide(size)
+        // The card is at the left, where reading ends.
+        ? Rect.fromLTRB(_cardWidth + 24, 56, size.width, size.height)
+        : Rect.fromLTRB(
+            0,
+            padding.top + 72,
+            size.width,
+            size.height - padding.bottom - _cardHeight - 24,
+          );
+    final side = (free.shortestSide * 0.62).clamp(80.0, 320.0);
+    return Rect.fromCenter(center: free.center, width: side, height: side);
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          Image.asset("assets/images/home_background.jpg", fit: BoxFit.cover),
-          Align(
-            alignment: const Alignment(0.0, 0.4),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  SlideTransition(
-                    position: firstButtonAnim,
-                    child: MainButton(
-                      text: AppTexts.startWithAppImages,
-                      icon: Icons.collections,
-                      onTap: _startWithAppImage,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  SlideTransition(
-                    position: secondButtonAnim,
-                    child: MainButton(
-                      text: AppTexts.startWithOwnPhoto,
-                      icon: Icons.camera,
-                      iconOnRight: false,
-                      onTap: _startWithOwnPhoto,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
+    final appData = _appData;
+    return AnnotatedRegion(
+      value: SystemUiOverlayStyle.dark.copyWith(
+        statusBarColor: Colors.transparent,
+        systemNavigationBarColor: Colors.transparent,
+        systemNavigationBarIconBrightness: Brightness.light,
       ),
-    );
-  }
-
-  Future<void> _startWithAppImage() async {
-    final appData = await AppRepository().getAppData();
-    if (!mounted) return;
-    final background = await _showChooseBgDialog(appData.defaultBackgrounds);
-    if (background == null) return;
-    await _openEditor(() => loadUiImage(background.image));
-  }
-
-  Future<void> _startWithOwnPhoto() async {
-    final source = await showModalBottomSheet<ImageSource>(
-      context: context,
-      builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.photo_library),
-              title: const Text(AppTexts.gallery),
-              onTap: () => Navigator.of(context).pop(ImageSource.gallery),
-            ),
-            ListTile(
-              leading: const Icon(Icons.photo_camera),
-              title: const Text(AppTexts.camera),
-              onTap: () => Navigator.of(context).pop(ImageSource.camera),
-            ),
-          ],
+      child: Scaffold(
+        body: LayoutBuilder(
+          builder: (context, constraints) => Stack(
+            fit: StackFit.expand,
+            children: [
+              if (appData != null &&
+                  appData.defaultBackgrounds.isNotEmpty &&
+                  appData.steams.isNotEmpty)
+                HomeGlass(
+                  photo: appData.defaultBackgrounds.last,
+                  steam: appData.steams.first,
+                  heartArea: _heartArea,
+                ),
+              SafeArea(
+                minimum: const EdgeInsets.all(12),
+                child: Stack(
+                  children: [
+                    const Align(
+                      alignment: AlignmentDirectional.topStart,
+                      child: _Brand(),
+                    ),
+                    Align(
+                      alignment: _isSideBySide(constraints.biggest)
+                          ? AlignmentDirectional.centerEnd
+                          : Alignment.bottomCenter,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: _cardWidth),
+                        child: StartCard(
+                          samples: appData?.defaultBackgrounds ?? const [],
+                          onSample: (sample) =>
+                              _openEditor(() => loadUiImage(sample.image)),
+                          onGallery: () => _pick(ImageSource.gallery),
+                          onCamera: () => _pick(ImageSource.camera),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
-    if (source == null) return;
-    await _openEditor(() async {
-      final file = await ImagePicker().pickImage(source: source);
-      return file == null ? null : decodePhoto(await file.readAsBytes());
-    });
   }
+
+  Future<void> _pick(ImageSource source) => _openEditor(() async {
+    final file = await ImagePicker().pickImage(source: source);
+    return file == null ? null : decodePhoto(await file.readAsBytes());
+  });
 
   /// Android may close the app while the camera or the gallery is open. What was
   /// chosen there then waits here.
@@ -171,18 +155,40 @@ class _HomePageState extends State<HomePage>
       context,
     ).push(MaterialPageRoute<void>(builder: (_) => EditorPage(photo: loaded)));
   }
+}
 
-  Future<Background?> _showChooseBgDialog(List<Background> backgrounds) {
-    return showGeneralDialog<Background>(
-      context: context,
-      barrierDismissible: true,
-      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
-      transitionDuration: const Duration(milliseconds: 300),
-      pageBuilder: (_, _, _) => BgChooserDialog(backgrounds: backgrounds),
-      transitionBuilder: (_, animation, _, child) => ScaleTransition(
-        scale: CurvedAnimation(parent: animation, curve: Curves.easeInOut),
-        child: child,
+/// The app's icon and name.
+class _Brand extends StatelessWidget {
+  const _Brand();
+
+  @override
+  Widget build(BuildContext context) => MediaQuery.withClampedTextScaling(
+    maxScaleFactor: 1.3,
+    child: Material(
+      color: AppColors.ink,
+      shape: const StadiumBorder(),
+      child: Padding(
+        padding: const EdgeInsetsDirectional.fromSTEB(6, 6, 18, 6),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 10,
+          children: [
+            ClipOval(
+              child: Image.asset(
+                'assets/icon/icon.png',
+                width: 36,
+                height: 36,
+                cacheWidth: 144,
+                excludeFromSemantics: true,
+              ),
+            ),
+            const Text(
+              AppTexts.appName,
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+            ),
+          ],
+        ),
       ),
-    );
-  }
+    ),
+  );
 }

@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:steamy_draw/data/entity/app_data_entity.dart';
 import 'package:steamy_draw/data/repository/app_repository.dart';
@@ -12,10 +14,14 @@ import 'package:steamy_draw/editor/engine/steam_look.dart';
 import 'package:steamy_draw/editor/engine/steam_previews.dart';
 import 'package:steamy_draw/editor/result_page.dart';
 import 'package:steamy_draw/editor/widgets/confirm_leave_dialog.dart';
-import 'package:steamy_draw/editor/widgets/editor_toolbar.dart';
+import 'package:steamy_draw/editor/widgets/editor_settings.dart';
+import 'package:steamy_draw/editor/widgets/editor_top_bar.dart';
 import 'package:steamy_draw/editor/widgets/glass_canvas.dart';
 import 'package:steamy_draw/editor/widgets/gravity_listener.dart';
-import 'package:steamy_draw/editor/widgets/steam_panel.dart';
+import 'package:steamy_draw/editor/widgets/photo_ambience.dart';
+import 'package:steamy_draw/editor/widgets/placing_bar.dart';
+import 'package:steamy_draw/editor/widgets/settings_card.dart';
+import 'package:steamy_draw/editor/widgets/steam_strip.dart';
 import 'package:steamy_draw/editor/widgets/text_sheet.dart';
 import 'package:steamy_draw/resources.dart';
 
@@ -46,14 +52,24 @@ class _EditorPageState extends State<EditorPage> {
   /// the sheet's button must not reach what is behind it.
   bool _isWriting = false;
 
+  bool _settingsOpen = false;
+  SettingsTab _tab = SettingsTab.steam;
+
+  /// The buttons make way for a finger that is drawing.
+  bool _controlsHidden = false;
+  bool _isDrawing = false;
+  Timer? _controlsTimer;
+
   @override
   void initState() {
     super.initState();
+    _glass.addListener(_onGlassChanged);
     _loadSteams();
   }
 
   @override
   void dispose() {
+    _controlsTimer?.cancel();
     _previews.dispose();
     _glass.dispose();
     super.dispose();
@@ -65,6 +81,11 @@ class _EditorPageState extends State<EditorPage> {
     if (!mounted) return;
     setState(() => _steams = appData.steams);
     await _selectSteam(_steams.first);
+    // Those that show first should be there when the settings open.
+    for (final steam in _steams.take(6)) {
+      if (!mounted) return;
+      await _previews.of(steam);
+    }
   }
 
   Future<void> _selectSteam(Steam steam) async {
@@ -106,7 +127,10 @@ class _EditorPageState extends State<EditorPage> {
       initial: _writing,
       onChanged: (writing) => _writing = writing,
     );
-    setState(() => _isWriting = true);
+    setState(() {
+      _isWriting = true;
+      _settingsOpen = false;
+    });
     try {
       await _draft(await sheet.answer);
       await sheet.closed;
@@ -158,79 +182,115 @@ class _EditorPageState extends State<EditorPage> {
       ..showSnackBar(SnackBar(content: Text(text)));
   }
 
+  void _toggleSettings() => setState(() => _settingsOpen = !_settingsOpen);
+
+  /// Nothing may be in the way of a finger that draws. Taps and the start of a
+  /// pinch are too short to make the buttons flicker.
+  void _onGlassChanged() {
+    final drawing = _glass.activeStroke != null;
+    if (drawing == _isDrawing) return;
+    _isDrawing = drawing;
+    _controlsTimer?.cancel();
+    _controlsTimer = Timer(
+      drawing
+          ? const Duration(milliseconds: 150)
+          : const Duration(milliseconds: 400),
+      () => setState(() {
+        _controlsHidden = drawing;
+        if (drawing) _settingsOpen = false;
+      }),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final canvas = GravityListener(
-      glass: _glass,
-      child: GlassCanvas(glass: _glass),
-    );
-    // Painted apart from the glass, which changes in every frame.
-    final controls = RepaintBoundary(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
+    final page = Scaffold(
+      // The keyboard only ever belongs to the sheet over this page.
+      resizeToAvoidBottomInset: false,
+      body: Stack(
+        fit: StackFit.expand,
         children: [
-          SteamPanel(
+          PhotoAmbience(photo: widget.photo),
+          GravityListener(
             glass: _glass,
-            steams: _steams,
-            selected: _glass.look?.slug,
-            loading: _loadingSteam,
-            previews: _previews,
-            onSelected: _selectSteam,
+            child: GlassCanvas(glass: _glass),
           ),
-          EditorToolbar(glass: _glass, onWrite: _write, onKeepText: _keepText),
+          // Painted apart from the glass, which changes in every frame.
+          RepaintBoundary(child: _controls()),
         ],
       ),
     );
-    final page = Theme(
-      data: AppThemes.editor,
-      child: Scaffold(
-        // The keyboard only ever belongs to the sheet over this page.
-        resizeToAvoidBottomInset: false,
-        appBar: AppBar(
-          toolbarHeight: 48,
-          actions: [
-            TextButton.icon(
-              onPressed: _finish,
-              icon: const Icon(Icons.check),
-              label: const Text(AppTexts.done),
-            ),
-            const SizedBox(width: 8),
-          ],
-        ),
-        body: SafeArea(
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final sideBySide =
-                  constraints.maxWidth > constraints.maxHeight &&
-                  constraints.maxWidth >= 560;
-              // One Flex for both, so turning the phone keeps the canvas alive.
-              return Flex(
-                direction: sideBySide ? Axis.horizontal : Axis.vertical,
-                children: [
-                  Expanded(child: canvas),
-                  sideBySide
-                      ? SizedBox(
-                          width: 300,
-                          child: SingleChildScrollView(child: controls),
-                        )
-                      : controls,
-                ],
-              );
+    return AnnotatedRegion(
+      value: SystemUiOverlayStyle.light.copyWith(
+        statusBarColor: Colors.transparent,
+        systemNavigationBarColor: Colors.transparent,
+      ),
+      child: Theme(
+        data: AppThemes.night,
+        child: ListenableBuilder(
+          listenable: _glass,
+          builder: (context, child) => PopScope(
+            canPop: _glass.marks.isEmpty,
+            onPopInvokedWithResult: (didPop, _) {
+              if (!didPop) _confirmLeave();
             },
+            child: child!,
           ),
+          child: AbsorbPointer(absorbing: _isWriting, child: page),
         ),
       ),
-    );
-    return ListenableBuilder(
-      listenable: _glass,
-      builder: (context, child) => PopScope(
-        canPop: _glass.marks.isEmpty,
-        onPopInvokedWithResult: (didPop, _) {
-          if (!didPop) _confirmLeave();
-        },
-        child: child!,
-      ),
-      child: AbsorbPointer(absorbing: _isWriting, child: page),
     );
   }
+
+  Widget _controls() => IgnorePointer(
+    ignoring: _controlsHidden,
+    child: AnimatedOpacity(
+      opacity: _controlsHidden ? 0 : 1,
+      duration: const Duration(milliseconds: 180),
+      child: SafeArea(
+        minimum: const EdgeInsets.all(12),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            EditorTopBar(glass: _glass, onDone: _finish),
+            Flexible(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: ListenableBuilder(
+                  listenable: _glass,
+                  builder: (context, settings) => _glass.textDraft != null
+                      ? PlacingBar(
+                          glass: _glass,
+                          onEdit: _write,
+                          onKeep: _keepText,
+                        )
+                      : settings!,
+                  child: _settings(),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  Widget _settings() => SettingsCard(
+    open: _settingsOpen,
+    onToggle: _toggleSettings,
+    child: EditorSettings(
+      glass: _glass,
+      tab: _tab,
+      onTab: (tab) => setState(() => _tab = tab),
+      onWrite: _write,
+      steams: SteamStrip(
+        steams: _steams,
+        selected: _glass.look?.slug,
+        loading: _loadingSteam,
+        previews: _previews,
+        onSelected: _selectSteam,
+      ),
+    ),
+  );
 }

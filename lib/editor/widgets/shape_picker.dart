@@ -22,28 +22,30 @@ class ShapePicker extends StatelessWidget {
   };
 
   @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          for (final shape in ExportShape.values)
-            Flexible(
-              child: _ShapeOption(
-                label: _labels[shape]!,
-                aspectRatio: (shape.aspectRatio ?? photoSize.aspectRatio).clamp(
-                  0.5,
-                  2,
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+    child: Material(
+      color: AppColors.panel,
+      shape: const StadiumBorder(),
+      child: Padding(
+        padding: const EdgeInsets.all(4),
+        child: Row(
+          children: [
+            for (final shape in ExportShape.values)
+              Expanded(
+                child: _ShapeOption(
+                  label: _labels[shape]!,
+                  aspectRatio: (shape.aspectRatio ?? photoSize.aspectRatio)
+                      .clamp(0.5, 2),
+                  selected: shape == selected,
+                  onTap: () => onSelected(shape),
                 ),
-                selected: shape == selected,
-                onTap: () => onSelected(shape),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
-    );
-  }
+    ),
+  );
 }
 
 class _ShapeOption extends StatelessWidget {
@@ -61,41 +63,48 @@ class _ShapeOption extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = selected ? AppColors.secondary : Colors.white70;
+    final color = selected ? AppColors.ink : AppColors.quiet;
     return Semantics(
       button: true,
       selected: selected,
       label: label,
       excludeSemantics: true,
       onTap: onTap,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: SizedBox(
-          width: 92,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 6),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              spacing: 4,
-              children: [
-                SizedBox.square(
-                  dimension: 32,
-                  child: Center(
-                    child: AspectRatio(
-                      aspectRatio: aspectRatio,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: selected ? color.withAlpha(0x33) : null,
-                          border: Border.all(color: color, width: 2),
-                          borderRadius: BorderRadius.circular(3),
+      child: Material(
+        color: selected ? Colors.white : Colors.transparent,
+        shape: const StadiumBorder(),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Container(
+            height: 48,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            alignment: Alignment.center,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                spacing: 8,
+                children: [
+                  SizedBox.square(
+                    dimension: 20,
+                    child: Center(
+                      child: AspectRatio(
+                        aspectRatio: aspectRatio,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            border: Border.all(color: color, width: 2),
+                            borderRadius: BorderRadius.circular(3),
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-                Text(label, maxLines: 1, style: TextStyle(color: color)),
-              ],
+                  Text(
+                    label,
+                    style: TextStyle(color: color, fontWeight: FontWeight.w700),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

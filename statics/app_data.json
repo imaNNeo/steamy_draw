@@ -13,12 +13,6 @@
       "thumbnail": "statics/images/backgrounds/default_bg_2_thumb.png"
     },
     {
-      "slug": "invoker",
-      "name": "Invoker",
-      "image": "statics/images/backgrounds/default_bg_3.jpg",
-      "thumbnail": "statics/images/backgrounds/default_bg_3_thumb.png"
-    },
-    {
       "slug": "beach",
       "name": "Beach",
       "image": "statics/images/backgrounds/default_bg_4.jpg",

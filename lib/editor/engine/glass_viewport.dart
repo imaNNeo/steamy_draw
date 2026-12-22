@@ -43,10 +43,13 @@ class GlassViewport {
 
   /// How far in one can zoom: 6 times, or more if a very long photo needs it
   /// to fill the view.
-  static double maxZoom({required Size photo, required Size view}) {
-    final fill = max(view.width / photo.width, view.height / photo.height);
-    return max(6, fill / _fitScale(photo, view));
-  }
+  static double maxZoom({required Size photo, required Size view}) =>
+      max(6, fillingZoom(photo: photo, view: view));
+
+  /// The zoom at which nothing of the view is left empty.
+  static double fillingZoom({required Size photo, required Size view}) =>
+      max(view.width / photo.width, view.height / photo.height) /
+      _fitScale(photo, view);
 
   static double _fitScale(Size photo, Size view) =>
       min(view.width / photo.width, view.height / photo.height);

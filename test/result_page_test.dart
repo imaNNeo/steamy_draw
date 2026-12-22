@@ -75,7 +75,7 @@ void main() {
   late FakeOutlet outlet;
   late FakePicture picture;
 
-  setUpAll(() => loadFont('IranSans', 'assets/fonts/iransans.ttf'));
+  setUpAll(() => loadFont('Vazirmatn', 'assets/fonts/vazirmatn.ttf'));
 
   setUp(() {
     outlet = FakeOutlet();

@@ -19,12 +19,12 @@ typedef Writing = ({String text, FingerFont font});
   final sheet = ModalBottomSheetRoute<Writing>(
     isScrollControlled: true,
     useSafeArea: true,
-    backgroundColor: AppThemes.editor.colorScheme.surface,
+    backgroundColor: AppThemes.night.colorScheme.surface,
     // The steamed photo stays visible: it is what the text is for.
     modalBarrierColor: const Color(0x66000000),
     barrierLabel: MaterialLocalizations.of(context).scrimLabel,
     builder: (_) => Theme(
-      data: AppThemes.editor,
+      data: AppThemes.night,
       child: TextSheet(initial: initial, onChanged: onChanged),
     ),
   );
@@ -179,7 +179,7 @@ class _FontChoice extends StatelessWidget {
           borderRadius: BorderRadius.circular(12),
           side: BorderSide(
             width: 2,
-            color: selected ? AppColors.secondary : Colors.transparent,
+            color: selected ? AppColors.accent : Colors.transparent,
           ),
         ),
         clipBehavior: Clip.antiAlias,

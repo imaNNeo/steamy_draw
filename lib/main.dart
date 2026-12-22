@@ -14,6 +14,14 @@ void main() {
     WidgetsBinding.instance.ensureSemantics();
   }
   LicenseRegistry.addLicense(_fontLicenses);
+  // Photos reach behind the bars of the system.
+  SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  SystemChrome.setSystemUIOverlayStyle(
+    const SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      systemNavigationBarColor: Colors.transparent,
+    ),
+  );
   runApp(const MyApp());
   // The first picture has to be on screen before the GPU can be tried out.
   WidgetsBinding.instance.addPostFrameCallback(
@@ -23,6 +31,7 @@ void main() {
 
 Stream<LicenseEntry> _fontLicenses() async* {
   for (final (font, file) in [
+    ('Vazirmatn', 'vazirmatn'),
     ('Mikhak', 'mikhak'),
     ('Playpen Sans Arabic', 'playpen-sans-arabic'),
   ]) {
@@ -39,7 +48,7 @@ class MyApp extends StatelessWidget {
     return MaterialApp(
       title: AppTexts.appName,
       scrollBehavior: AppScrollBehavior(),
-      theme: AppThemes.light,
+      theme: AppThemes.night,
       locale: const Locale('fa'),
       supportedLocales: const [Locale('fa')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,

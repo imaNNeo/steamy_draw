@@ -3,8 +3,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:steamy_draw/editor/engine/finger_text.dart';
 import 'package:steamy_draw/editor/engine/glass_controller.dart';
 import 'package:steamy_draw/editor/engine/glass_mark.dart';
-import 'package:steamy_draw/editor/widgets/editor_toolbar.dart';
+import 'package:steamy_draw/editor/widgets/editor_settings.dart';
+import 'package:steamy_draw/editor/widgets/editor_top_bar.dart';
 import 'package:steamy_draw/editor/widgets/glass_canvas.dart';
+import 'package:steamy_draw/editor/widgets/placing_bar.dart';
 import 'package:steamy_draw/editor/widgets/text_sheet.dart';
 import 'package:steamy_draw/resources.dart';
 
@@ -12,6 +14,14 @@ import 'helpers.dart';
 
 void main() {
   setUpAll(loadHandwriting);
+
+  Widget penSettings(GlassController glass) => EditorSettings(
+    glass: glass,
+    tab: SettingsTab.pen,
+    onTab: (_) {},
+    onWrite: () {},
+    steams: const SizedBox.shrink(),
+  );
 
   group('the sheet', () {
     Writing? written;
@@ -145,15 +155,15 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: EditorToolbar(
-              glass: glass,
-              onWrite: () {},
-              onKeepText: () {},
+            body: Padding(
+              // As far from the edge as in the card.
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: penSettings(glass),
             ),
           ),
         ),
       );
-      final slider = tester.getSize(find.byType(Slider));
+      final slider = tester.getSize(find.byType(Slider).hitTestable());
       expect(slider.width, greaterThanOrEqualTo(120), reason: '$width');
       expect(slider.height, greaterThanOrEqualTo(48));
     }
@@ -174,15 +184,15 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: EditorToolbar(
-              glass: glass,
-              onWrite: () {},
-              onKeepText: () {},
+            body: Padding(
+              // As far from the edge as in the card.
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: penSettings(glass),
             ),
           ),
         ),
       );
-      final slider = tester.getRect(find.byType(Slider));
+      final slider = tester.getRect(find.byType(Slider).hitTestable());
       for (final (end, inwards) in [(0.0, 1.0), (1.0, -1.0)]) {
         final thumb = end == 0
             ? slider.centerLeft + const Offset(14, 0)
@@ -205,7 +215,7 @@ void main() {
     }
   });
 
-  testWidgets('starting over can be taken back in the toolbar', (tester) async {
+  testWidgets('starting over can be taken back', (tester) async {
     final photo = await tester.runAsync(
       () => solidImage(400, 300, const Color(0xFFFF0000)),
     );
@@ -214,7 +224,12 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: EditorToolbar(glass: glass, onWrite: () {}, onKeepText: () {}),
+          body: Column(
+            children: [
+              EditorTopBar(glass: glass, onDone: () {}),
+              penSettings(glass),
+            ],
+          ),
         ),
       ),
     );
@@ -223,10 +238,16 @@ void main() {
         .onPressed;
     glass.addMark(StrokeMark(width: 40, start: const Offset(50, 50)));
     await tester.pump();
-    await tester.tap(find.byTooltip(AppTexts.startOver));
+    await tester.tap(find.text(AppTexts.startOver));
     await tester.pump();
     expect(glass.marks, isEmpty);
-    expect(action(Icons.refresh), isNull);
+    final startOver = tester.widget<FilledButton>(
+      find.ancestor(
+        of: find.text(AppTexts.startOver),
+        matching: find.bySubtype<FilledButton>(),
+      ),
+    );
+    expect(startOver.onPressed, isNull);
     await tester.tap(find.byTooltip(AppTexts.undo));
     await tester.pump();
     expect(glass.marks, hasLength(1));
@@ -249,10 +270,10 @@ void main() {
             body: Column(
               children: [
                 Expanded(child: GlassCanvas(glass: glass)),
-                EditorToolbar(
+                PlacingBar(
                   glass: glass,
-                  onWrite: () {},
-                  onKeepText: glass.confirmText,
+                  onEdit: () {},
+                  onKeep: glass.confirmText,
                 ),
               ],
             ),
@@ -310,7 +331,6 @@ void main() {
       await tester.tap(find.byTooltip(AppTexts.cancelText));
       await tester.pump();
       expect(glass.marks, isEmpty);
-      expect(find.byTooltip(AppTexts.writeText), findsOneWidget);
       await tester.runAsync(() async {
         glass.draftText(
           (await TextShape.write(

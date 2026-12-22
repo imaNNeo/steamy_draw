@@ -3,10 +3,11 @@ import 'package:material_ui/material_ui.dart';
 class AppTexts {
   static const String appName = 'بخار روی عکس';
 
-  static const String start = 'شروع';
-  static const String startWithAppImages = 'شروع با تصاویر برنامه';
-  static const String startWithOwnPhoto = 'شروع با گالری یا دوربین';
-  static const String gallery = 'گالری';
+  static const String homeTitle = 'روی شیشه بکش';
+  static const String homeMessage =
+      'همین حالا امتحان کن، یا عکس خودت را بیاور.';
+  static const String choosePhoto = 'انتخاب عکس';
+  static const String samplePhoto = 'عکس نمونه';
   static const String camera = 'دوربین';
 
   static const String done = 'تمام';
@@ -14,7 +15,11 @@ class AppTexts {
   static const String redo = 'انجام دوباره';
   static const String startOver = 'از نو';
   static const String brushSize = 'اندازه قلم';
+  static const String settings = 'تنظیمات';
+  static const String closeSettings = 'بستن تنظیمات';
   static const String steam = 'بخار';
+  static const String pen = 'قلم';
+  static const String text = 'متن';
   static const String steamLoadFailed =
       'این بخار باز نشد. اینترنت را بررسی کنید و دوباره تلاش کنید.';
   static const String steamLoading = 'در حال باز شدن';
@@ -32,7 +37,7 @@ class AppTexts {
   static const String keepText = 'تأیید متن';
   static const String cancelText = 'لغو متن';
   static const String placingHint =
-      'با یک انگشت جابه‌جا کنید، با دو انگشت بزرگ یا کج کنید';
+      'با یک انگشت جابه‌جا، با دو انگشت بزرگ یا کج کنید';
 
   static const String showWholePhoto = 'نمایش کامل عکس';
 
@@ -43,12 +48,13 @@ class AppTexts {
   static const String imageLoadFailed = 'تصویر باز نشد. دوباره تلاش کنید.';
   static const String saveFailed = 'ساخت تصویر انجام نشد. دوباره تلاش کنید.';
 
+  static const String ready = 'آماده است';
   static const String finishedPicture = 'تصویر نهایی';
   static const String save = 'ذخیره';
   static const String saving = 'در حال ذخیره…';
   static const String saved = 'ذخیره شد';
   static const String share = 'اشتراک‌گذاری';
-  static const String makeAnother = 'یکی دیگر';
+  static const String makeAnother = 'یکی دیگر بساز';
   static const String tryAgain = 'تلاش دوباره';
   static const String savedInGallery =
       'تصویر در گالری گوشی، آلبوم «Foggy Draw» ذخیره شد.';
@@ -82,41 +88,53 @@ class AppTexts {
       'اگر بیرون بروید، نقاشی روی شیشه از بین می‌رود.';
 }
 
+/// A wet window at night, with the tail-lights of cars behind it.
 class AppColors {
-  static const Color primary = Color(0xFF607d8c);
-  static const Color secondary = Color(0xFFfcc103);
-  static const Color error = Colors.redAccent;
-  static const Color onPrimary = Colors.white;
-  static const Color onSecondary = Color(0xFF263238);
-  static const Color loadImagePlaceHolder = Color(0xff7b8688);
-  static const Color editorBackground = Color(0xFF172025);
+  static const Color ink = Color(0xFF0B0F14);
+  static const Color panel = Color(0xFF141A21);
+  static const Color raised = Color(0xFF252E38);
+  static const Color quiet = Color(0xFFB4BEC8);
+  static const Color accent = Color(0xFFFF5B3A);
+  static const Color onAccent = ink;
 }
 
 class AppThemes {
-  static final ThemeData light = ThemeData(
-    colorScheme: ColorScheme.fromSeed(
-      seedColor: AppColors.primary,
-      primary: AppColors.primary,
-      onPrimary: AppColors.onPrimary,
-      secondary: AppColors.secondary,
-      onSecondary: AppColors.onSecondary,
-      error: AppColors.error,
-    ),
-    fontFamily: 'IranSans',
-  );
-
   /// Dark, so the photo is the brightest thing on screen.
-  static final ThemeData editor = ThemeData(
-    colorScheme: ColorScheme.fromSeed(
-      brightness: Brightness.dark,
-      seedColor: AppColors.primary,
-      primary: AppColors.secondary,
-      onPrimary: AppColors.onSecondary,
-      surface: AppColors.editorBackground,
-    ),
-    fontFamily: 'IranSans',
+  static final ThemeData night = ThemeData(
+    colorScheme:
+        ColorScheme.fromSeed(
+          brightness: Brightness.dark,
+          seedColor: AppColors.accent,
+        ).copyWith(
+          primary: AppColors.accent,
+          onPrimary: AppColors.onAccent,
+          secondaryContainer: AppColors.raised,
+          onSecondaryContainer: Colors.white,
+          surface: AppColors.ink,
+          onSurface: Colors.white,
+          onSurfaceVariant: AppColors.quiet,
+          surfaceContainer: AppColors.panel,
+          surfaceContainerHigh: AppColors.panel,
+          surfaceContainerHighest: AppColors.raised,
+        ),
+    fontFamily: 'Vazirmatn',
     // Desktop browsers would otherwise shrink buttons below a fingertip.
     visualDensity: VisualDensity.standard,
     materialTapTargetSize: MaterialTapTargetSize.padded,
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        textStyle: const TextStyle(
+          fontFamily: 'Vazirmatn',
+          fontSize: 16,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    ),
+    sliderTheme: const SliderThemeData(
+      trackHeight: 4,
+      activeTrackColor: Colors.white,
+      inactiveTrackColor: AppColors.raised,
+      thumbColor: Colors.white,
+    ),
   );
 }

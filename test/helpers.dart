@@ -2,7 +2,9 @@ import 'dart:io';
 import 'dart:ui';
 
 import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
 import 'package:steamy_draw/editor/engine/steam_look.dart';
+import 'package:steamy_draw/resources.dart';
 
 Future<Image> solidImage(int width, int height, Color color) => drawnImage(
   width,
@@ -86,4 +88,12 @@ Future<void> loadFont(String family, String path) {
   return (FontLoader(
     family,
   )..addFont(Future.value(ByteData.sublistView(bytes)))).load();
+}
+
+/// Opens the settings of the editor and lets the card grow.
+Future<void> openSettings(WidgetTester tester) async {
+  await tester.tap(find.byTooltip(AppTexts.settings));
+  for (var i = 0; i < 6; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
 }
