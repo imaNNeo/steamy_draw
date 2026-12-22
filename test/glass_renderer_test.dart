@@ -7,12 +7,24 @@ import 'package:steamy_draw/editor/engine/glass_cache.dart';
 import 'package:steamy_draw/editor/engine/glass_controller.dart';
 import 'package:steamy_draw/editor/engine/export_shape.dart';
 import 'package:steamy_draw/editor/engine/finished_picture.dart';
+import 'package:steamy_draw/editor/engine/glass_mark.dart';
 import 'package:steamy_draw/editor/engine/glass_renderer.dart';
 import 'package:steamy_draw/editor/engine/steam_look.dart';
 
 import 'helpers.dart';
 
 const _renderer = GlassRenderer();
+
+/// Counts how often a mark is really drawn, rather than taken from the cache.
+class _CountingRenderer extends GlassRenderer {
+  int drawn = 0;
+
+  @override
+  void paintCleared(Canvas canvas, GlassMark mark, Paint paint) {
+    drawn++;
+    super.paintCleared(canvas, mark, paint);
+  }
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -21,13 +33,14 @@ void main() {
     void Function(Canvas canvas) photo, {
     SteamLook? look,
     int scale = 1,
+    int seed = 1,
   }) async {
     final glass = GlassController(
       photo: await drawnImage(400 * scale, 300 * scale, (canvas) {
         canvas.scale(scale.toDouble());
         photo(canvas);
       }),
-      random: Random(1),
+      random: Random(seed),
     )..look = look ?? await beadedLook();
     addTearDown(glass.dispose);
     return glass;
@@ -206,46 +219,243 @@ void main() {
     expect(await biggestDifference(steam, await export(glass)), 0);
   });
 
-  test('the screen shows what gets exported', () async {
-    final glass = await glassOver(rainbow, scale: 3);
-    final cache = GlassCache(glass);
-    addTearDown(cache.dispose);
-
-    Future<void> expectSame(String when) async {
-      final difference = await biggestDifference(
-        await screen(glass, cache),
-        await export(glass),
-      );
-      expect(difference, lessThanOrEqualTo(56), reason: when);
-      final a = await bytesOf(await screen(glass, cache));
-      final b = await bytesOf(await export(glass));
-      var sum = 0;
-      for (var i = 0; i < a.length; i++) {
-        sum += (a[i] - b[i]).abs();
+  /// How far two pictures are apart on average, and in the worst spot of 4 by
+  /// 4 pixels. Scaling the cache moves single pixels of an edge either way,
+  /// which cancels out in a spot, unlike something missing or out of place.
+  Future<({double mean, double worstSpot})> compare(
+    ui.Image a,
+    ui.Image b,
+  ) async {
+    final (x, y) = (await bytesOf(a), await bytesOf(b));
+    expect(x.length, y.length);
+    var sum = 0;
+    for (var i = 0; i < x.length; i++) {
+      sum += (x[i] - y[i]).abs();
+    }
+    var worst = 0;
+    for (var top = 0; top + 4 <= a.height; top += 2) {
+      for (var left = 0; left + 4 <= a.width; left += 2) {
+        for (var channel = 0; channel < 3; channel++) {
+          var spot = 0;
+          for (var row = top; row < top + 4; row++) {
+            final start = (row * a.width + left) * 4 + channel;
+            for (var i = start; i < start + 16; i += 4) {
+              spot += x[i] - y[i];
+            }
+          }
+          worst = max(worst, spot.abs());
+        }
       }
-      expect(sum / a.length, lessThan(1.5), reason: when);
+    }
+    return (mean: sum / x.length, worstSpot: worst / 16);
+  }
+
+  Future<void> expectScreenIsExport(
+    GlassController glass,
+    GlassCache cache,
+    String when,
+  ) async {
+    final difference = await compare(
+      await screen(glass, cache),
+      await export(glass),
+    );
+    expect(difference.worstSpot, lessThanOrEqualTo(30), reason: when);
+    expect(difference.mean, lessThan(1), reason: when);
+  }
+
+  for (var seed = 1; seed <= 4; seed++) {
+    test('the screen shows what gets exported, water $seed', () async {
+      final glass = await glassOver(rainbow, scale: 3, seed: seed);
+      final cache = GlassCache(glass);
+      addTearDown(cache.dispose);
+      Future<void> expectSame(String when) =>
+          expectScreenIsExport(glass, cache, when);
+
+      await expectSame('untouched');
+      stroke(glass, const [
+        Offset(180, 120),
+        Offset(600, 660),
+        Offset(990, 90),
+      ]);
+      await expectSame('while water runs');
+      glass.viewScale = 3;
+      stroke(glass, const [Offset(200, 500), Offset(700, 450)]);
+      glass.viewScale = 1;
+      letWaterRest(glass);
+      await settle(cache);
+      expect(glass.marks.every(cache.holds), isTrue);
+      await expectSame('saved');
+      stroke(glass, const [Offset(120, 600), Offset(1080, 300)]);
+      glass.startStroke(const Offset(300, 750));
+      glass.extendStroke(const Offset(900, 750));
+      await expectSame('saved and live together');
+      expect(cache.holds(glass.activeStroke!), isFalse);
+      glass.cancelStroke();
+      glass.undo();
+      await expectSame('after undo');
+      glass.redo();
+      glass.fog = 0.2;
+      await expectSame('after redo with less fog');
+      glass.clear();
+      await expectSame('after clear');
+    });
+  }
+
+  test('the water rim suits each line, whatever else is drawn', () async {
+    // Flat grey steam over a black photo: a rim is whatever is neither.
+    final glass = await glassOver(
+      (canvas) => canvas.drawColor(const Color(0xFF000000), BlendMode.src),
+      look: const SteamLook(slug: 'plain', style: SteamStyle(patchiness: 0)),
+      scale: 4,
+    );
+    glass.fog = 1;
+    final steam = (await pixelAt(await export(glass), 800, 900)).r;
+    final widths = <double>[];
+    void line(double y, double zoom, double brush) {
+      glass
+        ..viewScale = zoom
+        ..brushSize = brush;
+      widths.add(glass.strokeWidth);
+      stroke(glass, [Offset(200, y), Offset(1400, y)]);
+      glass.marks.last.drops.clear();
     }
 
-    await expectSame('untouched');
-    stroke(glass, const [Offset(180, 120), Offset(600, 660), Offset(990, 90)]);
-    await expectSame('while water runs');
-    letWaterRest(glass);
+    line(200, 0.25, 0.5);
+    line(500, 1, 0);
+    line(700, 2, 0);
+    line(900, 1.5, 0.5);
+    final image = await export(glass);
+    for (final (i, y) in [200, 500, 700, 900].indexed) {
+      var rim = 0;
+      for (var row = y - 120; row < y + 120; row++) {
+        final shade = (await pixelAt(image, 800, row)).r;
+        if (shade > 0.02 && (shade - steam).abs() > 0.02) rim++;
+      }
+      // Two rims and the soft pixels at both sides of the line.
+      expect(rim, lessThanOrEqualTo(widths[i] * 0.2 + 7), reason: '$widths $i');
+      if (i == 0) expect(rim, greaterThanOrEqualTo(6));
+    }
+  });
+
+  test('a thin line leaves no rim where it crosses a thick one', () async {
+    final glass = await glassOver(rainbow, scale: 3);
+    glass.fog = 1;
+    void line(Offset from, Offset to) {
+      stroke(glass, [from, to]);
+      glass.marks.last.drops.clear();
+    }
+
+    line(const Offset(200, 450), const Offset(1000, 450));
+    glass.viewScale = 4;
+    line(const Offset(600, 200), const Offset(600, 700));
+    line(const Offset(300, 455), const Offset(900, 445));
+    final image = await export(glass);
+    for (var x = 220; x <= 980; x += 4) {
+      expect(
+        await pixelAt(image, x, 450),
+        await pixelAt(glass.photo, x, 450),
+        reason: 'x $x',
+      );
+    }
+  });
+
+  group('changing the marks while they are being saved', () {
+    late GlassController glass;
+    late GlassCache cache;
+
+    /// One mark that is saved with its drops still running, then all at rest.
+    setUp(() async {
+      glass = await glassOver(rainbow, scale: 3);
+      cache = GlassCache(glass);
+      addTearDown(cache.dispose);
+      stroke(glass, const [Offset(180, 120), Offset(990, 90)]);
+      await settle(cache);
+      expect(cache.masks, isNotNull);
+      letWaterRest(glass);
+    });
+
+    for (final (name, change) in [
+      ('undo', (GlassController glass) => glass.undo()),
+      ('clear', (GlassController glass) => glass.clear()),
+    ]) {
+      test('$name keeps the cache working', () async {
+        final saving = cache.update(_renderer);
+        change(glass);
+        await cache.update(_renderer);
+        await saving;
+        expect(cache.masks, isNull);
+        await expectScreenIsExport(glass, cache, name);
+        for (var y = 200.0; y < 800; y += 200) {
+          stroke(glass, [Offset(180, y), Offset(990, y)]);
+        }
+        letWaterRest(glass);
+        await settle(cache);
+        expect(glass.marks.every(cache.holds), isTrue);
+        await expectScreenIsExport(glass, cache, 'later strokes');
+      });
+    }
+
+    for (final pause in [0, 3, 30]) {
+      test('undo and redo $pause ms later keep all beads', () async {
+        final saving = cache.update(_renderer);
+        glass.undo();
+        final savingLess = cache.update(_renderer);
+        await Future<void>.delayed(Duration(milliseconds: pause));
+        glass.redo();
+        await cache.update(_renderer);
+        await expectScreenIsExport(glass, cache, 'at once');
+        await saving;
+        await savingLess;
+        await settle(cache);
+        expect(glass.marks.single.drops.every(cache.holds), isTrue);
+        await expectScreenIsExport(glass, cache, 'saved');
+      });
+    }
+
+    test('a new steam while the old one is saved', () async {
+      glass.fog = 0.9;
+      await cache.update(_renderer);
+      final saving = cache.update(_renderer);
+      glass.look = await beadedLook();
+      await cache.update(_renderer);
+      await saving;
+      expect(cache.steam, isNull);
+      await settle(cache);
+      expect(cache.steam, isNotNull);
+      await expectScreenIsExport(glass, cache, 'new steam');
+    });
+  });
+
+  test('a hundred marks cost nothing, and an undo only a few', () async {
+    final glass = await glassOver(rainbow);
+    final cache = GlassCache(glass);
+    addTearDown(cache.dispose);
+    final renderer = _CountingRenderer();
+    int cost() {
+      renderer.drawn = 0;
+      final recorder = ui.PictureRecorder();
+      renderer.paint(Canvas(recorder), glass, cache: cache);
+      recorder.endRecording().dispose();
+      return renderer.drawn;
+    }
+
+    for (var i = 0; i < 100; i++) {
+      final start = Offset(20 + i % 10 * 38, 20 + i ~/ 10 * 28);
+      stroke(glass, [start, start + const Offset(15, 10)]);
+      glass.marks.last.drops.clear();
+      if (i % 20 == 0) await cache.update(renderer);
+    }
     await settle(cache);
-    expect(glass.marks.every(cache.holds), isTrue);
-    await expectSame('saved');
-    stroke(glass, const [Offset(120, 600), Offset(1080, 300)]);
-    glass.startStroke(const Offset(300, 750));
-    glass.extendStroke(const Offset(900, 750));
-    await expectSame('saved and live together');
-    expect(cache.holds(glass.activeStroke!), isFalse);
-    glass.cancelStroke();
+    expect(cost(), 0);
     glass.undo();
-    await expectSame('after undo');
-    glass.redo();
-    glass.fog = 0.2;
-    await expectSame('after redo with less fog');
-    glass.clear();
-    await expectSame('after clear');
+    await cache.update(renderer);
+    final all = WipeMask.values.length * 99;
+    for (var i = 0; i < 7; i++) {
+      glass.undo();
+      expect(cost(), lessThan(all / 3), reason: 'undo $i');
+      await cache.update(renderer);
+    }
+    await expectScreenIsExport(glass, cache, 'after undo');
   });
 
   test('an undo while the cache is still saving wins', () async {
