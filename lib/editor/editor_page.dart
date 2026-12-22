@@ -3,9 +3,11 @@ import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 import 'package:steamy_draw/data/entity/app_data_entity.dart';
 import 'package:steamy_draw/data/repository/app_repository.dart';
+import 'package:steamy_draw/editor/engine/finished_picture.dart';
 import 'package:steamy_draw/editor/engine/glass_controller.dart';
 import 'package:steamy_draw/editor/engine/steam_look.dart';
 import 'package:steamy_draw/editor/result_page.dart';
+import 'package:steamy_draw/editor/widgets/confirm_leave_dialog.dart';
 import 'package:steamy_draw/editor/widgets/editor_toolbar.dart';
 import 'package:steamy_draw/editor/widgets/glass_canvas.dart';
 import 'package:steamy_draw/editor/widgets/gravity_listener.dart';
@@ -69,9 +71,19 @@ class _EditorPageState extends State<EditorPage> {
 
   void _finish() {
     _glass.endStroke();
-    Navigator.of(
+    final picture = FinishedPicture.of(_glass);
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => ResultPage(picture: picture)),
+    );
+  }
+
+  Future<void> _confirmLeave() async {
+    final leave = await confirmLeave(
       context,
-    ).push(MaterialPageRoute<void>(builder: (_) => ResultPage(glass: _glass)));
+      title: AppTexts.leaveDrawingTitle,
+      message: AppTexts.leaveDrawingMessage,
+    );
+    if (leave && mounted) Navigator.of(context).pop();
   }
 
   void _showMessage(String text) {
@@ -91,7 +103,7 @@ class _EditorPageState extends State<EditorPage> {
         EditorToolbar(glass: _glass),
       ],
     );
-    return Theme(
+    final page = Theme(
       data: AppThemes.editor,
       child: Scaffold(
         appBar: AppBar(
@@ -128,6 +140,17 @@ class _EditorPageState extends State<EditorPage> {
           ),
         ),
       ),
+    );
+    return ListenableBuilder(
+      listenable: _glass,
+      builder: (context, child) => PopScope(
+        canPop: !_glass.canUndo,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) _confirmLeave();
+        },
+        child: child!,
+      ),
+      child: page,
     );
   }
 }

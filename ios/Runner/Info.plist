@@ -24,6 +24,12 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>برای گرفتن عکسی که می‌خواهید روی آن بخار بیندازید.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>برای ذخیره تصویر شما در گالری.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>برای انتخاب عکس و ذخیره تصویر شما در آلبوم Steamy Draw.</string>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
 	<key>UIMainStoryboardFile</key>

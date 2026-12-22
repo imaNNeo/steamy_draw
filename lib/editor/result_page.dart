@@ -2,31 +2,39 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:steamy_draw/editor/engine/export_shape.dart';
-import 'package:steamy_draw/editor/engine/glass_controller.dart';
-import 'package:steamy_draw/editor/engine/glass_exporter.dart';
+import 'package:steamy_draw/editor/engine/finished_picture.dart';
+import 'package:steamy_draw/editor/sharing/picture_outlet.dart';
+import 'package:steamy_draw/editor/sharing/result_controller.dart';
+import 'package:steamy_draw/editor/widgets/confirm_leave_dialog.dart';
+import 'package:steamy_draw/editor/widgets/result_actions.dart';
 import 'package:steamy_draw/editor/widgets/shape_picker.dart';
 import 'package:steamy_draw/resources.dart';
 
-/// Shows the finished picture.
+/// Shows the finished picture and gets it out of the app.
 class ResultPage extends StatefulWidget {
-  const ResultPage({super.key, required this.glass});
+  const ResultPage({
+    super.key,
+    required this.picture,
+    this.outlet = PictureOutlet.device,
+  });
 
-  /// Captured as it is when the page opens.
-  final GlassController glass;
+  /// The page takes ownership and disposes it.
+  final FinishedPicture picture;
+  final PictureOutlet outlet;
 
   @override
   State<ResultPage> createState() => _ResultPageState();
 }
 
 class _ResultPageState extends State<ResultPage> {
-  late final FinishedPicture _picture = FinishedPicture.of(widget.glass);
-  final Map<ExportShape, Uint8List> _made = {};
+  /// The files made so far. Each shape is saved and shared on its own.
+  final Map<ExportShape, ResultController> _results = {};
   ExportShape _shape = ExportShape.original;
   bool _making = false;
   bool _failed = false;
 
-  /// The finished file (JPEG) in the chosen shape, or null while it is made.
-  Uint8List? get _bytes => _made[_shape];
+  /// The file in the chosen shape, or null while it is being made.
+  ResultController? get _result => _results[_shape];
 
   @override
   void initState() {
@@ -36,7 +44,10 @@ class _ResultPageState extends State<ResultPage> {
 
   @override
   void dispose() {
-    _picture.dispose();
+    for (final result in _results.values) {
+      result.dispose();
+    }
+    widget.picture.dispose();
     super.dispose();
   }
 
@@ -44,11 +55,18 @@ class _ResultPageState extends State<ResultPage> {
   Future<void> _make() async {
     if (_making) return;
     _making = true;
-    while (mounted && _bytes == null && !_failed) {
+    while (mounted && _result == null && !_failed) {
       final shape = _shape;
       try {
-        final bytes = await _picture.toJpeg(shape);
-        if (mounted) setState(() => _made[shape] = bytes);
+        final bytes = await widget.picture.toJpeg(shape);
+        if (mounted) {
+          setState(
+            () => _results[shape] = ResultController(
+              bytes: bytes,
+              outlet: widget.outlet,
+            ),
+          );
+        }
       } catch (_) {
         if (mounted && shape == _shape) setState(() => _failed = true);
       }
@@ -64,38 +82,112 @@ class _ResultPageState extends State<ResultPage> {
     _make();
   }
 
+  Future<void> _makeAnother() async {
+    if (!_results.values.any((result) => result.isKept)) {
+      final leave = await confirmLeave(
+        context,
+        title: AppTexts.notSavedTitle,
+        message: AppTexts.notSavedMessage,
+      );
+      if (!leave || !mounted) return;
+    }
+    Navigator.of(context).popUntil((route) => route.isFirst);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final bytes = _bytes;
+    final result = _result;
+    final preview = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      child: Center(
+        child: result != null
+            ? _Preview(bytes: result.picture.bytes)
+            : _failed
+            ? TextButton.icon(
+                onPressed: () => _choose(_shape),
+                icon: const Icon(Icons.refresh),
+                label: const Text(AppTexts.saveFailed),
+              )
+            : const CircularProgressIndicator(),
+      ),
+    );
+    final actions = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ShapePicker(
+          photoSize: widget.picture.size,
+          selected: _shape,
+          onSelected: _choose,
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+          child: ResultActions(
+            key: ValueKey(_shape),
+            result: result,
+            onMakeAnother: _makeAnother,
+          ),
+        ),
+      ],
+    );
     return Theme(
       data: AppThemes.editor,
       child: Scaffold(
         appBar: AppBar(toolbarHeight: 48),
         body: SafeArea(
-          child: Column(
-            children: [
-              Expanded(
-                child: bytes != null
-                    ? Image.memory(
-                        bytes,
-                        width: double.infinity,
-                        fit: BoxFit.contain,
-                      )
-                    : Center(
-                        child: _failed
-                            ? const Text(AppTexts.saveFailed)
-                            : const CircularProgressIndicator(),
+          child: LayoutBuilder(
+            builder: (context, constraints) =>
+                constraints.maxWidth <= constraints.maxHeight
+                ? Column(
+                    children: [
+                      Expanded(child: preview),
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: 480,
+                          maxHeight: constraints.maxHeight * 0.7,
+                        ),
+                        child: SingleChildScrollView(child: actions),
                       ),
-              ),
-              ShapePicker(
-                photoSize: _picture.size,
-                selected: _shape,
-                onSelected: _choose,
-              ),
-            ],
+                    ],
+                  )
+                : Row(
+                    children: [
+                      Expanded(child: preview),
+                      SizedBox(
+                        width: 320,
+                        child: Center(
+                          child: SingleChildScrollView(child: actions),
+                        ),
+                      ),
+                    ],
+                  ),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Decoded no larger than the screen: the file itself can be 48 megapixels.
+class _Preview extends StatelessWidget {
+  const _Preview({required this.bytes});
+
+  final Uint8List bytes;
+
+  @override
+  Widget build(BuildContext context) {
+    final longestSide =
+        (MediaQuery.sizeOf(context).longestSide *
+                MediaQuery.devicePixelRatioOf(context))
+            .ceil();
+    return Image(
+      image: ResizeImage(
+        MemoryImage(bytes),
+        width: longestSide,
+        height: longestSide,
+        policy: ResizeImagePolicy.fit,
+      ),
+      gaplessPlayback: true,
+      semanticLabel: AppTexts.finishedPicture,
     );
   }
 }

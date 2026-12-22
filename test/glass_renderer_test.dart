@@ -5,7 +5,8 @@ import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:steamy_draw/editor/engine/glass_cache.dart';
 import 'package:steamy_draw/editor/engine/glass_controller.dart';
-import 'package:steamy_draw/editor/engine/glass_exporter.dart';
+import 'package:steamy_draw/editor/engine/export_shape.dart';
+import 'package:steamy_draw/editor/engine/finished_picture.dart';
 import 'package:steamy_draw/editor/engine/glass_renderer.dart';
 import 'package:steamy_draw/editor/engine/steam_look.dart';
 
@@ -47,12 +48,8 @@ void main() {
       ),
   );
 
-  Future<ui.Image> export(GlassController glass) async {
-    final codec = await ui.instantiateImageCodec(
-      await const GlassExporter().export(glass),
-    );
-    return (await codec.getNextFrame()).image;
-  }
+  Future<ui.Image> export(GlassController glass) =>
+      FinishedPicture.of(glass).render(ExportShape.original);
 
   Future<ui.Image> screen(GlassController glass, GlassCache cache) =>
       drawnImage(

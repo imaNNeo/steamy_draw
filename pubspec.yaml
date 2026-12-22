@@ -19,6 +19,8 @@ dependencies:
   shared_preferences: ^2.5.6
   material_ui: ^1.14.0
   image: ^4.13.1
+  gal: ^3.0.2
+  share_plus: ^13.3.1
 
 dev_dependencies:
   flutter_test:
