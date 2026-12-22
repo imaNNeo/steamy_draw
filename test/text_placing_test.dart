@@ -39,7 +39,7 @@ void main() {
                 context,
                 initial: initial,
                 onChanged: (writing) => unfinished = writing,
-              ),
+              ).answer,
               child: const Text('open'),
             ),
           ),
@@ -58,7 +58,7 @@ void main() {
       expect(confirmButton(tester).onPressed, isNull);
       await tester.enterText(find.byType(TextField), ' سارا 😍❤️ ');
       await tester.pump();
-      expect(find.text(AppTexts.unwritable), findsOneWidget);
+      expect(find.text(AppTexts.notWritten('😍')), findsOneWidget);
       await tester.tap(find.bySemanticsLabel(AppTexts.handwritingPlaypen));
       await tester.pump();
       await tester.tap(confirm());
@@ -71,6 +71,19 @@ void main() {
       await tester.enterText(find.byType(TextField), '😍😍');
       await tester.pump();
       expect(confirmButton(tester).onPressed, isNull);
+    });
+
+    testWidgets('says that there is no room for more', (tester) async {
+      await open(tester);
+      await tester.enterText(find.byType(TextField), 'ا' * 199);
+      await tester.pump();
+      expect(find.text(AppTexts.textIsFull), findsNothing);
+      await tester.enterText(find.byType(TextField), 'ا' * 400);
+      await tester.pump();
+      expect(find.text(AppTexts.textIsFull), findsOneWidget);
+      await tester.tap(confirm());
+      await tester.pumpAndSettle();
+      expect(written?.text, 'ا' * 200);
     });
 
     testWidgets('tells what was typed when left', (tester) async {
@@ -118,6 +131,33 @@ void main() {
     }
   });
 
+  testWidgets('the finger size can be set on every width', (tester) async {
+    final glass = GlassController(
+      photo: (await tester.runAsync(
+        () => solidImage(40, 30, const Color(0xFFFF0000)),
+      ))!,
+    );
+    addTearDown(tester.view.reset);
+    tester.view.devicePixelRatio = 1;
+    for (final width in [280.0, 320.0, 359.0, 360.0, 640.0]) {
+      tester.view.physicalSize = Size(width, 600);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: EditorToolbar(
+              glass: glass,
+              onWrite: () {},
+              onKeepText: () {},
+            ),
+          ),
+        ),
+      );
+      final slider = tester.getSize(find.byType(Slider));
+      expect(slider.width, greaterThanOrEqualTo(120), reason: '$width');
+      expect(slider.height, greaterThanOrEqualTo(48));
+    }
+  });
+
   group('placing', () {
     late GlassController glass;
 
@@ -133,7 +173,11 @@ void main() {
             body: Column(
               children: [
                 Expanded(child: GlassCanvas(glass: glass)),
-                EditorToolbar(glass: glass, onWrite: () {}),
+                EditorToolbar(
+                  glass: glass,
+                  onWrite: () {},
+                  onKeepText: glass.confirmText,
+                ),
               ],
             ),
           ),

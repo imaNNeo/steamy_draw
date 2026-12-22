@@ -1,17 +1,17 @@
 import 'package:flutter/widgets.dart';
+import 'package:steamy_draw/editor/engine/plain_letters.dart';
 
 /// Stands for every heart emoji. No font has it: it is drawn by hand.
 const heart = '\u2764';
 
 /// What a typed text turns into on the glass.
 class WritableText {
-  const WritableText._(this.text, {required this.isComplete});
+  const WritableText._(this.text, {required this.leftOut});
 
   factory WritableText.of(String typed) {
     final text = StringBuffer();
-    var isComplete = true;
-    for (final letter
-        in typed.replaceAll('\u06C0', '\u0647\u0654').characters) {
+    final leftOut = <String>{};
+    for (final letter in plainLetters(typed).characters) {
       if (letter.runes.any(_hearts.contains)) {
         text.write(heart);
         continue;
@@ -20,7 +20,7 @@ class WritableText {
         if (_canWrite(rune)) {
           text.writeCharCode(rune);
         } else if (!_isInvisible(rune)) {
-          isComplete = false;
+          leftOut.add(letter);
           // Accents and joiners mean nothing without the letter they are for.
           if (i == 0) break;
         }
@@ -31,14 +31,15 @@ class WritableText {
         .split(RegExp(r'\r\n|\r|\n'))
         .map((line) => line.replaceAll(RegExp(r'\s+'), ' ').trim())
         .where(_ink.hasMatch);
-    return WritableText._(lines.join('\n'), isComplete: isComplete);
+    return WritableText._(lines.join('\n'), leftOut: leftOut);
   }
 
   /// Lines of only letters that every [FingerFont] has, and [heart]s.
   final String text;
 
-  /// Whether nothing visible had to be left out.
-  final bool isComplete;
+  /// The letters, signs and emoji that could not be written, or only without
+  /// their accent.
+  final Set<String> leftOut;
 
   bool get isEmpty => text.isEmpty;
 
@@ -69,8 +70,13 @@ class WritableText {
     (0x20, 0x7E),
     (0xA0, 0xAC),
     (0xAE, 0xFF),
-    (0x131, 0x131),
+    (0x11E, 0x11F),
+    (0x130, 0x131),
     (0x152, 0x153),
+    (0x158, 0x159),
+    (0x15E, 0x15F),
+    (0x18F, 0x18F),
+    (0x259, 0x259),
     (0x60C, 0x60C),
     (0x615, 0x615),
     (0x61B, 0x61B),
@@ -101,6 +107,8 @@ class WritableText {
     (0x6D4, 0x6D5),
     (0x6DB, 0x6DB),
     (0x6F0, 0x6F9),
+    (0x1E26, 0x1E27),
+    (0x1E8C, 0x1E8D),
     (0x200C, 0x200D),
     (0x2013, 0x2014),
     (0x2018, 0x201A),
@@ -122,8 +130,12 @@ class WritableText {
 
 /// Whether [text] reads from the right: the first letter decides.
 TextDirection directionOf(String text) {
-  final first = RegExp('[A-Za-z\u00C0-\u024F\u0590-\u08FF]').stringMatch(text);
-  return first == null || first.codeUnitAt(0) >= 0x590
+  final first = RegExp(
+    '[A-Za-z\u00C0-\u02AF\u1E00-\u1EFF\u0590-\u08FF\uFB1D-\uFEFC]',
+  ).stringMatch(text);
+  return first == null || !_latin.hasMatch(first)
       ? TextDirection.rtl
       : TextDirection.ltr;
 }
+
+final _latin = RegExp('[A-Za-z\u00C0-\u02AF\u1E00-\u1EFF]');

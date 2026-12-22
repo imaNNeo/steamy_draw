@@ -6,24 +6,30 @@ import 'package:steamy_draw/resources.dart';
 
 typedef Writing = ({String text, FingerFont font});
 
-/// Asks what to write on the glass, starting from [initial]. Null if the user
-/// goes back; [onChanged] tells what was entered so far.
-Future<Writing?> askWriting(
+/// Asks what to write on the glass, starting from [initial].
+///
+/// `answer` is null if the user goes back; [onChanged] tells what was entered so
+/// far. `closed` completes when the sheet is out of sight, a little later. Until
+/// then, taps fall through it.
+({Future<Writing?> answer, Future<void> closed}) askWriting(
   BuildContext context, {
   required Writing initial,
   required ValueChanged<Writing> onChanged,
-}) => showModalBottomSheet<Writing>(
-  context: context,
-  isScrollControlled: true,
-  useSafeArea: true,
-  backgroundColor: AppThemes.editor.colorScheme.surface,
-  // The steamed photo stays visible: it is what the text is for.
-  barrierColor: const Color(0x66000000),
-  builder: (_) => Theme(
-    data: AppThemes.editor,
-    child: TextSheet(initial: initial, onChanged: onChanged),
-  ),
-);
+}) {
+  final sheet = ModalBottomSheetRoute<Writing>(
+    isScrollControlled: true,
+    useSafeArea: true,
+    backgroundColor: AppThemes.editor.colorScheme.surface,
+    // The steamed photo stays visible: it is what the text is for.
+    modalBarrierColor: const Color(0x66000000),
+    barrierLabel: MaterialLocalizations.of(context).scrimLabel,
+    builder: (_) => Theme(
+      data: AppThemes.editor,
+      child: TextSheet(initial: initial, onChanged: onChanged),
+    ),
+  );
+  return (answer: Navigator.of(context).push(sheet), closed: sheet.completed);
+}
 
 class TextSheet extends StatefulWidget {
   const TextSheet({super.key, required this.initial, required this.onChanged});
@@ -59,6 +65,9 @@ class _TextSheetState extends State<TextSheet> {
     _font = font;
     _onChanged();
   }
+
+  static String _someOf(Set<String> signs) =>
+      [...signs.take(8), if (signs.length > 8) '…'].join(' ');
 
   @override
   Widget build(BuildContext context) {
@@ -105,11 +114,16 @@ class _TextSheetState extends State<TextSheet> {
                 ),
               ],
             ),
-            if (!text.isComplete)
+            for (final notice in [
+              if (_typed.text.characters.length >= _maxLetters)
+                AppTexts.textIsFull,
+              if (text.leftOut.isNotEmpty)
+                AppTexts.notWritten(_someOf(text.leftOut)),
+            ])
               Padding(
                 padding: const EdgeInsets.only(top: 8),
                 child: Text(
-                  AppTexts.unwritable,
+                  notice,
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ),

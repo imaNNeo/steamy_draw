@@ -4,10 +4,16 @@ import 'package:steamy_draw/resources.dart';
 
 /// Takes the place of the toolbar while a text is being placed.
 class PlacingBar extends StatelessWidget {
-  const PlacingBar({super.key, required this.glass, required this.onEdit});
+  const PlacingBar({
+    super.key,
+    required this.glass,
+    required this.onEdit,
+    required this.onKeep,
+  });
 
   final GlassController glass;
   final VoidCallback onEdit;
+  final VoidCallback onKeep;
 
   @override
   Widget build(BuildContext context) {
@@ -35,7 +41,7 @@ class PlacingBar extends StatelessWidget {
         IconButton.filled(
           tooltip: AppTexts.keepText,
           icon: const Icon(Icons.check),
-          onPressed: glass.confirmText,
+          onPressed: onKeep,
         ),
         const SizedBox(width: 8),
       ],

@@ -22,9 +22,8 @@ class AppTexts {
   static const String writeText = 'نوشتن متن';
   static const String textHint = 'یک اسم یا یک جمله بنویسید';
   static const String textSample = 'دوستت دارم Love';
-  static const String unwritable =
-      'شکلک‌ها و نشانه‌هایی که با انگشت نوشته نمی‌شوند حذف شدند. '
-      'قلب ❤ را می‌توانید بنویسید.';
+  static String notWritten(String signs) => 'نوشته نمی‌شود: \u2068$signs\u2069';
+  static const String textIsFull = 'بیشتر از ۲۰۰ حرف جا نمی‌شود.';
   static const String handwritingMikhak = 'دست‌خط ساده';
   static const String handwritingPlaypen = 'دست‌خط بازیگوش';
   static const String putOnGlass = 'بنویس روی شیشه';
