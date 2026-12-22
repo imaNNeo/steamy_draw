@@ -16,7 +16,8 @@ flutter test
 
 - `lib/editor/engine`: the glass. `GlassController` holds the state,
   `GlassRenderer` paints it for both the screen and the saved picture. Geometry
-  is in photo pixels everywhere.
+  is in photo pixels everywhere. `SteamStyle` holds the numbers that make one
+  steam differ from another. `GlassCache` only speeds up the screen.
 - `lib/editor/widgets`: the canvas and its controls.
 - `lib/data`: built-in pictures and steam looks, from `statics/app_data.json`.
   The file ships inside the app, and new entries on the `master` branch reach

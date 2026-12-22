@@ -4,6 +4,7 @@ import 'dart:ui' show lerpDouble;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:steamy_draw/editor/engine/glass_cache.dart';
 import 'package:steamy_draw/editor/engine/glass_controller.dart';
 import 'package:steamy_draw/editor/engine/glass_renderer.dart';
 import 'package:steamy_draw/editor/engine/glass_viewport.dart';
@@ -25,6 +26,7 @@ class _GlassCanvasState extends State<GlassCanvas>
   static const _pinchDelay = Duration(milliseconds: 300);
 
   late final Ticker _ticker = createTicker(_onTick);
+  late final GlassCache _cache = GlassCache(widget.glass);
   Duration _lastTick = Duration.zero;
 
   late final AnimationController _backToFit = AnimationController(
@@ -65,6 +67,7 @@ class _GlassCanvasState extends State<GlassCanvas>
     widget.glass.removeListener(_runWaterIfNeeded);
     _ticker.dispose();
     _backToFit.dispose();
+    _cache.dispose();
     super.dispose();
   }
 
@@ -213,7 +216,7 @@ class _GlassCanvasState extends State<GlassCanvas>
               onPointerSignal: _onSignal,
               child: RepaintBoundary(
                 child: CustomPaint(
-                  painter: _GlassPainter(widget.glass, viewport),
+                  painter: _GlassPainter(widget.glass, viewport, _cache),
                 ),
               ),
             ),
@@ -256,16 +259,17 @@ class _Pinch {
 }
 
 class _GlassPainter extends CustomPainter {
-  _GlassPainter(this.glass, this.viewport) : super(repaint: glass);
+  _GlassPainter(this.glass, this.viewport, this.cache) : super(repaint: glass);
 
   final GlassController glass;
   final GlassViewport viewport;
+  final GlassCache cache;
 
   @override
   void paint(Canvas canvas, Size size) {
     canvas.clipRect(Offset.zero & size);
     viewport.applyTo(canvas);
-    const GlassRenderer().paint(canvas, glass);
+    const GlassRenderer().paint(canvas, glass, cache: cache);
   }
 
   @override

@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
+import 'package:steamy_draw/editor/engine/glass_backdrop.dart';
 import 'package:steamy_draw/editor/engine/glass_mark.dart';
 import 'package:steamy_draw/editor/engine/steam_look.dart';
 
@@ -17,10 +18,12 @@ class GlassController extends ChangeNotifier {
   final List<GlassMark> _marks = [];
   final List<GlassMark> _undone = [];
 
+  StrokeMark? _activeStroke;
+
   SteamLook? _look;
-  double _fog = 0.75;
+  GlassBackdrop? _backdrop;
+  double _fog = 0.6;
   double _brushSize = 0.5;
-  StrokeMark? _stroke;
   Offset _gravity = const Offset(0, 1);
 
   Size get photoSize => Size(photo.width.toDouble(), photo.height.toDouble());
@@ -28,13 +31,18 @@ class GlassController extends ChangeNotifier {
   List<GlassMark> get marks => List.unmodifiable(_marks);
 
   bool get canUndo => _marks.isNotEmpty;
-  bool get canRedo => _undone.isNotEmpty && _stroke == null;
+  bool get canRedo => _undone.isNotEmpty && _activeStroke == null;
 
   SteamLook? get look => _look;
   set look(SteamLook? value) {
     _look = value;
+    _backdrop?.dispose();
+    _backdrop = value == null ? null : GlassBackdrop(photo: photo, look: value);
     notifyListeners();
   }
+
+  /// The steam of [look] over [photo], before anything is wiped.
+  GlassBackdrop? get backdrop => _backdrop;
 
   /// How thick the steam is, 0 to 1.
   double get fog => _fog;
@@ -67,14 +75,17 @@ class GlassController extends ChangeNotifier {
 
   // Drawing ------------------------------------------------------------------
 
+  /// The stroke still under the finger.
+  StrokeMark? get activeStroke => _activeStroke;
+
   void startStroke(Offset point) {
     endStroke();
-    _marks.add(_stroke = StrokeMark(width: strokeWidth, start: point));
+    _marks.add(_activeStroke = StrokeMark(width: strokeWidth, start: point));
     notifyListeners();
   }
 
   void extendStroke(Offset point) {
-    final stroke = _stroke;
+    final stroke = _activeStroke;
     if (stroke == null) return;
     if ((point - stroke.points.last).distance < stroke.width * 0.04) return;
     stroke.points.add(point);
@@ -82,7 +93,7 @@ class GlassController extends ChangeNotifier {
   }
 
   void endStroke() {
-    final stroke = _stroke;
+    final stroke = _activeStroke;
     if (stroke == null) return;
     final touched = stroke.toPath().getBounds().inflate(stroke.width / 2);
     if (!touched.overlaps(Offset.zero & photoSize)) {
@@ -90,7 +101,7 @@ class GlassController extends ChangeNotifier {
       cancelStroke();
       return;
     }
-    _stroke = null;
+    _activeStroke = null;
     _undone.clear();
     startDripping(stroke);
     notifyListeners();
@@ -98,8 +109,8 @@ class GlassController extends ChangeNotifier {
 
   /// Takes back the stroke in progress, as if it never happened.
   void cancelStroke() {
-    if (_marks.remove(_stroke)) {
-      _stroke = null;
+    if (_marks.remove(_activeStroke)) {
+      _activeStroke = null;
       notifyListeners();
     }
   }
@@ -128,7 +139,7 @@ class GlassController extends ChangeNotifier {
 
   /// Steams the whole glass up again.
   void clear() {
-    _stroke = null;
+    _activeStroke = null;
     _marks.clear();
     _undone.clear();
     notifyListeners();
@@ -184,9 +195,11 @@ class GlassController extends ChangeNotifier {
         }
         drop.speed = min(unit * 0.45, drop.speed + unit * 0.5 * seconds);
         final step = min(drop.speed * seconds, drop.distanceLeft);
+        // The lean changes slowly, so the path wanders instead of trembling.
+        drop.drift += (_random.nextDouble() - 0.5) * step / drop.radius;
+        drop.drift = drop.drift.clamp(-1, 1) * 0.97;
         final sway =
-            Offset(-_gravity.dy, _gravity.dx) *
-            ((_random.nextDouble() - 0.5) * step * 0.35);
+            Offset(-_gravity.dy, _gravity.dx) * (drop.drift * step * 0.22);
         drop.trail.add(drop.head + _gravity * step + sway);
         drop.distanceLeft -= step;
         if (drop.distanceLeft < 0.01 || !bounds.contains(drop.head)) {
@@ -199,6 +212,7 @@ class GlassController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _backdrop?.dispose();
     _look?.dispose();
     photo.dispose();
     super.dispose();
