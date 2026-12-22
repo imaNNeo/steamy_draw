@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'dart:ui';
 
 /// Something that cleared steam off the glass. One mark is one undo step.
@@ -13,6 +14,12 @@ sealed class GlassMark {
 
   /// How far below a [dripSources] point the cleared area ends.
   double get dripOffset;
+
+  /// Everything the mark itself covers, without its drops.
+  Rect get bounds;
+
+  /// Width of the finest line in the mark. Its edges are softened to suit.
+  double get thickness;
 }
 
 /// A finger dragged over the glass.
@@ -28,6 +35,12 @@ class StrokeMark extends GlassMark {
   @override
   double get dripOffset => width * 0.4;
 
+  @override
+  Rect get bounds => _boundsOf(points).inflate(width / 2);
+
+  @override
+  double get thickness => width;
+
   Path toPath() {
     final path = Path()..moveTo(points.first.dx, points.first.dy);
     if (points.length == 1) {
@@ -40,6 +53,18 @@ class StrokeMark extends GlassMark {
     }
     return path..lineTo(points.last.dx, points.last.dy);
   }
+}
+
+Rect _boundsOf(List<Offset> points) {
+  var Offset(dx: left, dy: top) = points.first;
+  var (right, bottom) = (left, top);
+  for (final Offset(:dx, :dy) in points) {
+    left = min(left, dx);
+    top = min(top, dy);
+    right = max(right, dx);
+    bottom = max(bottom, dy);
+  }
+  return Rect.fromLTRB(left, top, right, bottom);
 }
 
 /// A bead of water and the clear trail it left behind.
@@ -62,7 +87,21 @@ class Drop {
   /// Current speed in photo pixels per second.
   double speed = 0;
 
+  /// How far the path is leaning sideways, -1 to 1.
+  double drift = 0;
+
   Offset get head => trail.last;
+
+  /// Unit vector the drop last moved in.
+  Offset get heading {
+    for (final point in trail.reversed) {
+      final way = head - point;
+      if (way.distance > radius) return way / way.distance;
+    }
+    return const Offset(0, 1);
+  }
+
+  Rect get bounds => _boundsOf(trail).inflate(radius * 1.5);
 
   bool get isRunning => distanceLeft > 0;
 }

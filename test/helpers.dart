@@ -2,9 +2,19 @@ import 'dart:ui';
 
 import 'package:steamy_draw/editor/engine/steam_look.dart';
 
-Future<Image> solidImage(int width, int height, Color color) {
+Future<Image> solidImage(int width, int height, Color color) => drawnImage(
+  width,
+  height,
+  (canvas) => canvas.drawPaint(Paint()..color = color),
+);
+
+Future<Image> drawnImage(
+  int width,
+  int height,
+  void Function(Canvas canvas) draw,
+) {
   final recorder = PictureRecorder();
-  Canvas(recorder).drawColor(color, BlendMode.src);
+  draw(Canvas(recorder));
   return recorder.endRecording().toImage(width, height);
 }
 
@@ -12,6 +22,34 @@ Future<SteamLook> whiteLook() async => SteamLook(
   slug: 'white',
   texture: await solidImage(20, 10, const Color(0xFFFFFFFF)),
 );
+
+/// Grey glass with a grid of dark-edged light beads, like the real textures.
+Future<SteamLook> beadedLook({SteamStyle style = const SteamStyle()}) async =>
+    SteamLook(
+      slug: 'beaded',
+      style: style,
+      texture: await drawnImage(240, 160, (canvas) {
+        canvas.drawPaint(Paint()..color = const Color(0xFF50808C));
+        for (var x = 5.0; x < 240; x += 12) {
+          for (var y = 5.0; y < 160; y += 12) {
+            canvas.drawCircle(
+              Offset(x, y),
+              4,
+              Paint()..color = const Color(0xFF203040),
+            );
+            canvas.drawCircle(
+              Offset(x, y + 1),
+              2.5,
+              Paint()..color = const Color(0xFFE0F0FF),
+            );
+          }
+        }
+      }),
+    );
+
+/// Every pixel as red, green, blue and opacity bytes.
+Future<List<int>> bytesOf(Image image) async =>
+    (await image.toByteData())!.buffer.asUint8List();
 
 Future<Color> pixelAt(Image image, int x, int y) async {
   final data = (await image.toByteData())!;

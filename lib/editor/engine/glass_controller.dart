@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
+import 'package:steamy_draw/editor/engine/glass_backdrop.dart';
 import 'package:steamy_draw/editor/engine/glass_mark.dart';
 import 'package:steamy_draw/editor/engine/steam_look.dart';
 
@@ -17,8 +18,11 @@ class GlassController extends ChangeNotifier {
   final List<GlassMark> _marks = [];
   final List<GlassMark> _undone = [];
 
+  StrokeMark? _activeStroke;
+
   SteamLook? _look;
-  double _fog = 0.75;
+  GlassBackdrop? _backdrop;
+  double _fog = 0.6;
   double _brushSize = 0.5;
   Offset _gravity = const Offset(0, 1);
 
@@ -32,8 +36,13 @@ class GlassController extends ChangeNotifier {
   SteamLook? get look => _look;
   set look(SteamLook? value) {
     _look = value;
+    _backdrop?.dispose();
+    _backdrop = value == null ? null : GlassBackdrop(photo: photo, look: value);
     notifyListeners();
   }
+
+  /// The steam of [look] over [photo], before anything is wiped.
+  GlassBackdrop? get backdrop => _backdrop;
 
   /// How thick the steam is, 0 to 1.
   double get fog => _fog;
@@ -63,15 +72,20 @@ class GlassController extends ChangeNotifier {
 
   // Drawing ------------------------------------------------------------------
 
+  /// The stroke still under the finger.
+  StrokeMark? get activeStroke => _activeStroke;
+
   void startStroke(Offset point) {
     _undone.clear();
-    _marks.add(StrokeMark(width: strokeWidth, start: point));
+    final mark = StrokeMark(width: strokeWidth, start: point);
+    _activeStroke = mark;
+    _marks.add(mark);
     notifyListeners();
   }
 
   void extendStroke(Offset point) {
-    final mark = _marks.lastOrNull;
-    if (mark is! StrokeMark) return;
+    final mark = _activeStroke;
+    if (mark == null) return;
     if ((point - mark.points.last).distance < photoSize.shortestSide * 0.002) {
       return;
     }
@@ -80,18 +94,19 @@ class GlassController extends ChangeNotifier {
   }
 
   void endStroke() {
-    final mark = _marks.lastOrNull;
-    if (mark is StrokeMark) {
-      startDripping(mark);
-    }
+    final mark = _activeStroke;
+    if (mark == null) return;
+    _activeStroke = null;
+    startDripping(mark);
   }
 
   /// Takes back the stroke in progress, as if it never happened.
   void cancelStroke() {
-    if (_marks.lastOrNull is StrokeMark) {
-      _marks.removeLast();
-      notifyListeners();
-    }
+    final mark = _activeStroke;
+    if (mark == null) return;
+    _activeStroke = null;
+    _marks.remove(mark);
+    notifyListeners();
   }
 
   /// Adds a finished [mark] in one step.
@@ -104,6 +119,7 @@ class GlassController extends ChangeNotifier {
 
   void undo() {
     if (!canUndo) return;
+    _activeStroke = null;
     _undone.add(_marks.removeLast());
     notifyListeners();
   }
@@ -116,6 +132,7 @@ class GlassController extends ChangeNotifier {
 
   /// Steams the whole glass up again.
   void clear() {
+    _activeStroke = null;
     _marks.clear();
     _undone.clear();
     notifyListeners();
@@ -169,9 +186,11 @@ class GlassController extends ChangeNotifier {
         }
         drop.speed = min(unit * 0.45, drop.speed + unit * 0.5 * seconds);
         final step = min(drop.speed * seconds, drop.distanceLeft);
+        // The lean changes slowly, so the path wanders instead of trembling.
+        drop.drift += (_random.nextDouble() - 0.5) * step / drop.radius;
+        drop.drift = drop.drift.clamp(-1, 1) * 0.97;
         final sway =
-            Offset(-_gravity.dy, _gravity.dx) *
-            ((_random.nextDouble() - 0.5) * step * 0.35);
+            Offset(-_gravity.dy, _gravity.dx) * (drop.drift * step * 0.22);
         drop.trail.add(drop.head + _gravity * step + sway);
         drop.distanceLeft -= step;
         if (drop.distanceLeft < 0.01 || !bounds.contains(drop.head)) {
@@ -184,6 +203,7 @@ class GlassController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _backdrop?.dispose();
     _look?.dispose();
     photo.dispose();
     super.dispose();
