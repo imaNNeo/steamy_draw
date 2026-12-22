@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
@@ -35,8 +36,10 @@ class _HomePageState extends State<HomePage> {
     if (mounted) setState(() => _appData = appData);
   }
 
-  /// How much of the screen the words and the button take.
-  static const _introWidth = 360.0;
+  /// How much of the screen the words and the button take. Beside the heart,
+  /// they leave it more than half of a small phone.
+  static double _introWidth(Size size) =>
+      _isSideBySide(size) ? min(360, size.width * 0.45) : 360;
   static const _introHeight = 220.0;
 
   /// The photo and the steam to show. The photo comes with the app, so that it
@@ -56,7 +59,7 @@ class _HomePageState extends State<HomePage> {
     final padding = MediaQuery.paddingOf(context);
     final free = _isSideBySide(size)
         // The words are at the left, where reading ends.
-        ? Rect.fromLTRB(_introWidth + 24, 0, size.width, size.height)
+        ? Rect.fromLTRB(_introWidth(size) + 24, 0, size.width, size.height)
         : Rect.fromLTRB(
             0,
             padding.top,
@@ -92,7 +95,9 @@ class _HomePageState extends State<HomePage> {
                         ? AlignmentDirectional.centerEnd
                         : Alignment.bottomCenter,
                     child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: _introWidth),
+                      constraints: BoxConstraints(
+                        maxWidth: _introWidth(constraints.biggest),
+                      ),
                       child: _Intro(onStart: _start),
                     ),
                   ),
@@ -165,7 +170,7 @@ class _Shade extends StatelessWidget {
             AppColors.ink.withValues(alpha: 0.92),
             AppColors.ink.withValues(alpha: 0),
           ],
-          stops: const [0, 0.24, 0.52],
+          stops: sideBySide ? const [0, 0.36, 0.62] : const [0, 0.24, 0.52],
         ),
       ),
     ),

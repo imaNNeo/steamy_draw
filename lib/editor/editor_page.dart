@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
@@ -251,8 +252,13 @@ class _EditorPageState extends State<EditorPage> {
           PhotoAmbience(photo: _glass.photo),
           GravityListener(
             glass: _glass,
-            // Another photo starts out in full.
-            child: GlassCanvas(key: ObjectKey(_glass.photo), glass: _glass),
+            child: AnimatedPadding(
+              duration: const Duration(milliseconds: 240),
+              curve: Curves.easeOutCubic,
+              padding: _besideSettings(),
+              // Another photo starts out in full.
+              child: GlassCanvas(key: ObjectKey(_glass.photo), glass: _glass),
+            ),
           ),
           // Painted apart from the glass, which changes in every frame.
           RepaintBoundary(child: _controls()),
@@ -284,8 +290,33 @@ class _EditorPageState extends State<EditorPage> {
     );
   }
 
+  static const _margin = 12.0;
+
+  /// Whether this is a phone on its side. The settings would cover most of the
+  /// photo there, so the photo goes beside them.
+  bool get _isLowAndWide {
+    final size = MediaQuery.sizeOf(context);
+    return size.height < 500 && size.width >= 560;
+  }
+
+  double get _settingsWidth => _isLowAndWide ? 300 : 420;
+
+  /// The room that the photo leaves for the settings.
+  EdgeInsetsDirectional _besideSettings() {
+    if (!_isLowAndWide || !_settingsOpen) return EdgeInsetsDirectional.zero;
+    final notch = MediaQuery.paddingOf(context);
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    final (start, end) = rtl
+        ? (notch.right, notch.left)
+        : (notch.left, notch.right);
+    return EdgeInsetsDirectional.only(
+      start: max(_margin, start) + _settingsWidth + _margin,
+      end: end,
+    );
+  }
+
   Widget _controls() => SafeArea(
-    minimum: const EdgeInsets.all(12),
+    minimum: const EdgeInsets.all(_margin),
     child: Column(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -296,7 +327,7 @@ class _EditorPageState extends State<EditorPage> {
         ),
         Flexible(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 420),
+            constraints: BoxConstraints(maxWidth: _settingsWidth),
             child: ListenableBuilder(
               listenable: _glass,
               builder: (context, settings) => _glass.textDraft != null

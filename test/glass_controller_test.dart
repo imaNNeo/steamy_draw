@@ -169,9 +169,15 @@ void main() {
   });
 
   test('down on screen follows the phone, not the interface', () {
-    expect(screenGravity(0, 9.8, landscape: false).dy, greaterThan(9));
-    expect(screenGravity(9.8, 0, landscape: true).dy, greaterThan(9));
-    expect(screenGravity(-9.8, 0, landscape: true).dy, greaterThan(9));
-    expect(screenGravity(0, 0.1, landscape: false), const Offset(0, 1));
+    expect(screenGravity(0, 9.8, turned: false).dy, greaterThan(9));
+    expect(screenGravity(9.8, 0, turned: true).dy, greaterThan(9));
+    expect(screenGravity(-9.8, 0, turned: true).dy, greaterThan(9));
+    expect(screenGravity(0, 0.1, turned: false), const Offset(0, 1));
+    // A tablet upside down, and a phone that keeps its screen as it was.
+    expect(
+      screenGravity(0, -9.8, turned: false, anyWayUp: true).dy,
+      greaterThan(9),
+    );
+    expect(screenGravity(0, -9.8, turned: false).dy, lessThan(-9));
   });
 }

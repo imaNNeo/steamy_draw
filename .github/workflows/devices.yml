@@ -1,0 +1,101 @@
+name: Devices
+
+# Walks through the app on Android emulators and iOS simulators and keeps
+# pictures of every page. Start it by hand, or by changing this file.
+on:
+  workflow_dispatch:
+  push:
+    paths: [.github/workflows/devices.yml]
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER: 3.50.4
+
+jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Flutter
+        run: |
+          curl -sSfo "$RUNNER_TEMP/flutter.zip" "https://storage.googleapis.com/flutter_infra_release/releases/stable/macos/flutter_macos_arm64_$FLUTTER-stable.zip"
+          unzip -q "$RUNNER_TEMP/flutter.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - run: flutter pub get
+      - name: Tour
+        run: |
+          xcrun simctl list devicetypes runtimes | cat
+          runtime=$(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.platform == "iOS" and .isAvailable)][-1].identifier')
+          failed=0
+          for type in iPhone-SE-3rd-generation iPhone-16 iPhone-16-Pro-Max iPad-mini-A17-Pro iPad-Pro-13-inch-M4-8GB; do
+            id=$(xcrun simctl create "tour" "com.apple.CoreSimulator.SimDeviceType.$type" "$runtime") || { echo "::warning::no $type"; continue; }
+            xcrun simctl bootstatus "$id" -b
+            tool/tour.sh ios "$id" "$type" || { echo "::error::$type failed"; failed=1; }
+            xcrun simctl delete "$id"
+          done
+          exit $failed
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tour-ios
+          path: tour
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: phone, api: 35, image: google_apis, device: pixel_7 }
+          - { name: tablet, api: 34, image: google_apis, device: pixel_tablet }
+          - { name: oldest, api: 24, image: google_apis, device: Nexus 5 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Install Flutter
+        run: |
+          curl -sSf "https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_$FLUTTER-stable.tar.xz" | tar xJ -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+      - name: Start the emulator
+        run: |
+          sudo chmod 666 /dev/kvm
+          image="system-images;android-${{ matrix.api }};${{ matrix.image }};x86_64"
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "$image" emulator platform-tools >/dev/null
+          echo no | avdmanager create avd -n tour -k "$image" -d "${{ matrix.device }}"
+          nohup emulator -avd tour -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 >emulator.log 2>&1 &
+          timeout 600 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          adb shell settings put global window_animation_scale 0
+          adb shell wm size; adb shell wm density
+      - run: flutter pub get
+      - name: Tour
+        run: |
+          failed=0
+          tour() { tool/tour.sh android emulator-5554 "$1" || { echo "::error::$1 failed"; failed=1; }; }
+          if [ "${{ matrix.name }}" = phone ]; then
+            adb shell cmd overlay enable com.android.internal.display.cutout.emulation.tall
+            tour phone-notch
+            adb shell cmd overlay disable com.android.internal.display.cutout.emulation.tall
+            adb shell wm size 720x1280; adb shell wm density 320; tour phone-small
+            adb shell wm size 2076x2152; adb shell wm density 390; tour fold-open
+          else
+            tour "${{ matrix.name }}"
+          fi
+          exit $failed
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tour-${{ matrix.name }}
+          path: |
+            tour
+            emulator.log

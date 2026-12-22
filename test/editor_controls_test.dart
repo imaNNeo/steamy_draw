@@ -190,4 +190,28 @@ void main() {
       await giveUpLoading(tester);
     });
   }
+
+  for (final size in const [Size(568, 320), Size(640, 360), Size(852, 393)]) {
+    testWidgets('on its side at $size, the settings leave the photo free', (
+      tester,
+    ) async {
+      const notch = 44.0;
+      tester.view
+        ..padding = const FakeViewPadding(left: notch, right: notch)
+        ..viewPadding = const FakeViewPadding(left: notch, right: notch);
+      await openEditor(tester, size: size);
+      Rect photo() => tester.getRect(find.byType(GlassCanvas));
+      final card = tester.getRect(find.byType(SettingsCard));
+      expect(card.right, lessThanOrEqualTo(size.width - notch));
+      expect(card.top, greaterThanOrEqualTo(0));
+      expect(photo().overlaps(card), isFalse);
+      expect(photo().width, greaterThan(100));
+      expect(tester.takeException(), isNull);
+
+      await closeSettings(tester);
+      await settle(tester);
+      expect(photo(), Offset.zero & size);
+      await giveUpLoading(tester);
+    });
+  }
 }
