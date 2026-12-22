@@ -40,6 +40,9 @@ class _HomeGlassState extends State<HomeGlass>
   List<Offset> _heart = const [];
   int _drawn = 0;
 
+  /// What the widget measured when the heart was drawn.
+  Size? _heartView;
+
   @override
   void initState() {
     super.initState();
@@ -81,6 +84,7 @@ class _HomeGlassState extends State<HomeGlass>
     final glass = _glass;
     if (!mounted || glass == null || glass.marks.isNotEmpty) return;
     final view = context.size!;
+    _heartView = view;
     final area = widget.heartArea(view);
     final corner = glass.visibleArea.topLeft;
     _heart = [
@@ -96,6 +100,16 @@ class _HomeGlassState extends State<HomeGlass>
     } else {
       _finger.start();
     }
+  }
+
+  /// Draws the heart anew where it belongs now that the screen was turned.
+  void _onResized() {
+    if (!mounted || context.size == _heartView) return;
+    _finger.stop();
+    _glass!
+      ..cancelStroke()
+      ..clear();
+    _startHeart();
   }
 
   void _drawHeart(Duration elapsed) {
@@ -123,7 +137,17 @@ class _HomeGlassState extends State<HomeGlass>
           : IgnorePointer(
               child: GravityListener(
                 glass: glass,
-                child: GlassCanvas(glass: glass, fill: true),
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    if (_heartView case final view?
+                        when view != constraints.biggest) {
+                      SchedulerBinding.instance.addPostFrameCallback(
+                        (_) => _onResized(),
+                      );
+                    }
+                    return GlassCanvas(glass: glass, fill: true);
+                  },
+                ),
               ),
             ),
     );
