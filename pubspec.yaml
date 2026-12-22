@@ -38,6 +38,7 @@ flutter:
 
   assets:
     - assets/images/
+    - assets/licenses/
     # Bundled so the app works offline. The same files are served from GitHub.
     - statics/app_data.json
     - statics/images/backgrounds/
@@ -49,4 +50,10 @@ flutter:
         - asset: assets/fonts/iransans.ttf
         - asset: assets/fonts/iransans-bold.ttf
           weight: 700
+    - family: Mikhak
+      fonts:
+        - asset: assets/fonts/mikhak.ttf
+    - family: PlaypenSansArabic
+      fonts:
+        - asset: assets/fonts/playpen-sans-arabic.ttf
 

@@ -77,7 +77,9 @@ class GlassCache {
   Future<void> _updateMarks(GlassRenderer renderer) async {
     final settled = Set<Object>.identity();
     for (final mark in _glass.marks) {
-      if (mark != _glass.activeStroke) settled.add(mark);
+      if (mark != _glass.activeStroke && mark != _glass.textDraft) {
+        settled.add(mark);
+      }
       settled.addAll(mark.drops.where((drop) => !drop.isRunning));
     }
     if (!settled.containsAll(_settled)) {

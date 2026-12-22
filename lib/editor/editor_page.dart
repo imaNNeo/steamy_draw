@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:steamy_draw/data/entity/app_data_entity.dart';
 import 'package:steamy_draw/data/repository/app_repository.dart';
 import 'package:steamy_draw/editor/engine/finished_picture.dart';
+import 'package:steamy_draw/editor/engine/finger_text.dart';
 import 'package:steamy_draw/editor/engine/glass_controller.dart';
 import 'package:steamy_draw/editor/engine/steam_look.dart';
 import 'package:steamy_draw/editor/result_page.dart';
@@ -12,6 +13,7 @@ import 'package:steamy_draw/editor/widgets/editor_toolbar.dart';
 import 'package:steamy_draw/editor/widgets/glass_canvas.dart';
 import 'package:steamy_draw/editor/widgets/gravity_listener.dart';
 import 'package:steamy_draw/editor/widgets/steam_panel.dart';
+import 'package:steamy_draw/editor/widgets/text_sheet.dart';
 import 'package:steamy_draw/resources.dart';
 
 /// Where the photo gets steamed up and drawn on.
@@ -29,6 +31,9 @@ class _EditorPageState extends State<EditorPage> {
   late final GlassController _glass = GlassController(photo: widget.photo);
   List<Steam> _steams = const [];
   String? _wantedSteam;
+
+  /// What the text sheet opens with.
+  Writing _writing = (text: '', font: FingerFont.mikhak);
 
   @override
   void initState() {
@@ -69,8 +74,30 @@ class _EditorPageState extends State<EditorPage> {
     }
   }
 
+  Future<void> _write() async {
+    if (_glass.textDraft?.shape case final shape?) {
+      _writing = (text: shape.text, font: shape.font);
+    }
+    final writing = await askWriting(
+      context,
+      initial: _writing,
+      onChanged: (writing) => _writing = writing,
+    );
+    if (writing == null) return;
+    final shape = await TextShape.write(
+      writing.text,
+      writing.font,
+      screen: _glass.visibleArea.size * _glass.viewScale,
+    );
+    if (!mounted || shape == null) return;
+    _writing = (text: '', font: writing.font);
+    _glass.draftText(shape);
+  }
+
   void _finish() {
-    _glass.endStroke();
+    _glass
+      ..endStroke()
+      ..confirmText();
     final picture = FinishedPicture.of(_glass);
     Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => ResultPage(picture: picture)),
@@ -78,6 +105,7 @@ class _EditorPageState extends State<EditorPage> {
   }
 
   Future<void> _confirmLeave() async {
+    if (_glass.textDraft != null) return _glass.cancelText();
     final leave = await confirmLeave(
       context,
       title: AppTexts.leaveDrawingTitle,
@@ -100,12 +128,14 @@ class _EditorPageState extends State<EditorPage> {
       mainAxisSize: MainAxisSize.min,
       children: [
         SteamPanel(glass: _glass, steams: _steams, onSelected: _selectSteam),
-        EditorToolbar(glass: _glass),
+        EditorToolbar(glass: _glass, onWrite: _write),
       ],
     );
     final page = Theme(
       data: AppThemes.editor,
       child: Scaffold(
+        // The keyboard only ever belongs to the sheet over this page.
+        resizeToAvoidBottomInset: false,
         appBar: AppBar(
           toolbarHeight: 48,
           actions: [

@@ -8,6 +8,7 @@ import 'package:steamy_draw/editor/engine/glass_cache.dart';
 import 'package:steamy_draw/editor/engine/glass_controller.dart';
 import 'package:steamy_draw/editor/engine/glass_renderer.dart';
 import 'package:steamy_draw/editor/engine/glass_viewport.dart';
+import 'package:steamy_draw/editor/widgets/text_placer.dart';
 import 'package:steamy_draw/resources.dart';
 
 /// The glass on screen: one finger wipes it, two fingers zoom and move it.
@@ -203,7 +204,9 @@ class _GlassCanvasState extends State<GlassCanvas>
         // Squeezed to nothing by a tiny window, there is no scale to speak of.
         if (_view.isEmpty) return const SizedBox.expand();
         final viewport = _viewport;
-        widget.glass.viewScale = viewport.scale;
+        widget.glass
+          ..viewScale = viewport.scale
+          ..visibleArea = viewport.visiblePart(photo: _photo, view: _view);
         return Stack(
           fit: StackFit.expand,
           children: [
@@ -219,6 +222,12 @@ class _GlassCanvasState extends State<GlassCanvas>
                   painter: _GlassPainter(widget.glass, viewport, _cache),
                 ),
               ),
+            ),
+            ListenableBuilder(
+              listenable: widget.glass,
+              builder: (context, _) => widget.glass.textDraft == null
+                  ? const SizedBox.shrink()
+                  : TextPlacer(glass: widget.glass, viewport: viewport),
             ),
             if (_zoom > 1)
               PositionedDirectional(

@@ -202,6 +202,8 @@ class GlassRenderer {
             ..strokeCap = StrokeCap.round
             ..strokeJoin = StrokeJoin.round,
         );
+      case TextMark():
+        canvas.drawPath(mark.toPath(), paint);
     }
   }
 

@@ -18,12 +18,24 @@ flutter test
   `GlassRenderer` paints it for both the screen and the saved picture. Geometry
   is in photo pixels everywhere. `SteamStyle` holds the numbers that make one
   steam differ from another. `GlassCache` only speeds up the screen.
+  Typed text is laid out by `FingerText` and traced into a `TextShape`, so that
+  letters are ordinary marks.
 - `lib/editor/widgets`: the canvas and its controls.
 - `lib/editor/sharing`: saving and sharing the finished picture. `PictureOutlet`
   hides the difference between a phone and a browser.
 - `lib/data`: built-in pictures and steam looks, from `statics/app_data.json`.
   The file ships inside the app, and new entries on the `master` branch reach
   installed apps without a release.
+
+## Handwriting fonts
+
+Both fonts in `assets/fonts` are under the SIL Open Font License, see
+`assets/licenses`. They are single weights of the variable fonts, cut down with
+`pyftsubset --layout-features='*'` to the characters that all of them have,
+which are the ones listed in `WritableText`:
+
+- [Mikhak](https://github.com/aminabedi68/Mikhak): `wght=250 DSTY=2.8 KSHD=100`
+- [Playpen Sans Arabic](https://github.com/google/fonts/tree/main/ofl/playpensansarabic): `wght=100`
 
 ## Release signing
 
