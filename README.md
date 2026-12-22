@@ -39,18 +39,15 @@ explained in `SteamStyle`. Keep existing slugs: a server entry with the slug of 
 bundled steam is ignored. `tool/make_steam_textures.py` draws the textures that
 are not photos.
 
-## Handwriting fonts
+## Handwriting font
 
-Both handwriting fonts in `assets/fonts` are under the SIL Open Font License,
-see `assets/licenses`. They are single weights of variable fonts:
+[Mikhak](https://github.com/aminabedi68/Mikhak) in `assets/fonts` is a single
+weight of a variable font under the SIL Open Font License, see
+`assets/licenses`.
 
-- [Mikhak](https://github.com/aminabedi68/Mikhak)
-- [Playpen Sans Arabic](https://github.com/google/fonts/tree/main/ofl/playpensansarabic)
-
-`tool/make_handwriting_fonts.py` makes them from the originals, cut down to the
-characters listed in `WritableText`. Letters that an original lacks (Turkish
-ğ and ş in Mikhak, Azeri ə and Kurdish ẍ in both) are put together from its own
-parts. To add a letter, change the list and run the script again.
+`tool/make_handwriting_font.py` makes it from the original, cut down to the
+characters listed in `WritableText`. Letters that the original lacks (Turkish ğ
+and ş, Azeri ə and Kurdish ẍ) are put together from its own parts. To add a letter, change the list and run the script again.
 
 ## Release signing
 

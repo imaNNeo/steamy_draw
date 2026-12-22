@@ -42,10 +42,8 @@ void main() {
     addTearDown(() => glass.dispose());
   });
 
-  Future<TextShape> write(
-    String text, {
-    FingerFont font = FingerFont.mikhak,
-  }) async => (await TextShape.write(text, font, screen: screen))!;
+  Future<TextShape> write(String text) async =>
+      (await TextShape.write(text, screen: screen))!;
 
   test('placed text is on the glass, and one undo step once kept', () async {
     glass.startStroke(const Offset(100, 100));
@@ -91,32 +89,30 @@ void main() {
     );
   });
 
-  for (final font in FingerFont.values) {
-    test('water leaves ${font.family} from inside its letters', () async {
-      final shape = await write('دوستت دارم پژمان Love you', font: font);
-      for (final (angle, way) in [
-        (0.0, down),
-        (0.7, down),
-        (-2.0, down),
-        (0.0, const Offset(1, 0)),
-      ]) {
-        final mark = TextMark(
-          shape: shape,
-          center: const Offset(450, 600),
-          width: 14,
-          angle: angle,
-        );
-        final path = mark.toPath();
-        final sources = mark.dripSources(way);
-        expect(sources.length, greaterThan(10));
-        for (final source in sources) {
-          expect(path.contains(source), isTrue, reason: '$angle $source');
-          // Half a finger further down, the letter ends.
-          expect(path.contains(source + way * 8), isFalse);
-        }
+  test('water leaves from inside the letters', () async {
+    final shape = await write('دوستت دارم پژمان Love you');
+    for (final (angle, way) in [
+      (0.0, down),
+      (0.7, down),
+      (-2.0, down),
+      (0.0, const Offset(1, 0)),
+    ]) {
+      final mark = TextMark(
+        shape: shape,
+        center: const Offset(450, 600),
+        width: 14,
+        angle: angle,
+      );
+      final path = mark.toPath();
+      final sources = mark.dripSources(way);
+      expect(sources.length, greaterThan(10));
+      for (final source in sources) {
+        expect(path.contains(source), isTrue, reason: '$angle $source');
+        // Half a finger further down, the letter ends.
+        expect(path.contains(source + way * 8), isFalse);
       }
-    });
-  }
+    }
+  });
 
   test('water leaves the feet of letters, not their hollows', () async {
     final mark = TextMark(
@@ -186,7 +182,7 @@ void main() {
 
   test('words are only broken when one alone is too long', () {
     double heightOf(String text, Size room) {
-      final written = FingerText.fitted(text, FingerFont.playpen, room: room);
+      final written = FingerText.fitted(text, room: room);
       addTearDown(written.dispose);
       return written.size.height;
     }
@@ -203,7 +199,7 @@ void main() {
     // Only the line of the heart is wiped, not its middle.
     expect(bounds.width, inInclusiveRange(6, 9));
     expect(alone.path.contains(Offset.zero), isFalse);
-    expect(await TextShape.write(' ', FingerFont.mikhak, screen: screen), null);
+    expect(await TextShape.write(' ', screen: screen), null);
   });
 
   test('starting over drops a text being placed, and undo keeps out', () async {

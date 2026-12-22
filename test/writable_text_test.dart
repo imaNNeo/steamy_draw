@@ -3,7 +3,6 @@ import 'dart:typed_data';
 
 import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:steamy_draw/editor/engine/finger_text.dart';
 import 'package:steamy_draw/editor/engine/writable_text.dart';
 
 import 'helpers.dart';
@@ -84,11 +83,7 @@ void main() {
     expect(directionOf(''), TextDirection.rtl);
   });
 
-  test('every handwriting font has all that counts as writable', () {
-    expect(
-      handwritingFiles.keys,
-      unorderedEquals(FingerFont.values.map((font) => font.family)),
-    );
+  test('the handwriting has all that counts as writable', () {
     final writable = [
       for (var rune = 0x21; rune < 0x2E80; rune++)
         if (!_isJoiner(rune) &&
@@ -97,11 +92,9 @@ void main() {
           rune,
     ];
     expect(writable, containsAll('پچژگکی۰۹آأئةİıŞşĞğƏəẌḧŘ'.runes));
-    for (final path in handwritingFiles.values) {
-      final covered = _lettersIn(File(path).readAsBytesSync());
-      expect(writable.where((rune) => !covered.contains(rune)), isEmpty);
-      expect(covered, containsAll([0x200C, 0x200D]));
-    }
+    final covered = _lettersIn(File(handwritingFile).readAsBytesSync());
+    expect(writable.where((rune) => !covered.contains(rune)), isEmpty);
+    expect(covered, containsAll([0x200C, 0x200D]));
   });
 }
 

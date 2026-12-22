@@ -33,7 +33,6 @@ Stream<LicenseEntry> _fontLicenses() async* {
   for (final (font, file) in [
     ('Vazirmatn', 'vazirmatn'),
     ('Mikhak', 'mikhak'),
-    ('Playpen Sans Arabic', 'playpen-sans-arabic'),
   ]) {
     final text = await rootBundle.loadString('assets/licenses/$file.txt');
     yield LicenseEntryWithLineBreaks([font], text);

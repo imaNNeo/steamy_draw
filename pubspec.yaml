@@ -65,7 +65,4 @@ flutter:
     - family: Mikhak
       fonts:
         - asset: assets/fonts/mikhak.ttf
-    - family: PlaypenSansArabic
-      fonts:
-        - asset: assets/fonts/playpen-sans-arabic.ttf
 

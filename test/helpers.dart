@@ -71,17 +71,10 @@ Future<Color> pixelAt(Image image, int x, int y) async {
   );
 }
 
-const handwritingFiles = {
-  'Mikhak': 'assets/fonts/mikhak.ttf',
-  'PlaypenSansArabic': 'assets/fonts/playpen-sans-arabic.ttf',
-};
+const handwritingFile = 'assets/fonts/mikhak.ttf';
 
 /// Tests draw every letter as a box until the real fonts are loaded.
-Future<void> loadHandwriting() async {
-  for (final MapEntry(key: family, value: path) in handwritingFiles.entries) {
-    await loadFont(family, path);
-  }
-}
+Future<void> loadHandwriting() => loadFont('Mikhak', handwritingFile);
 
 Future<void> loadFont(String family, String path) {
   final bytes = File(path).readAsBytesSync();

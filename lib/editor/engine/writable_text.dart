@@ -34,7 +34,7 @@ class WritableText {
     return WritableText._(lines.join('\n'), leftOut: leftOut);
   }
 
-  /// Lines of only letters that every [FingerFont] has, and [heart]s.
+  /// Lines of only letters that the handwriting has, and [heart]s.
   final String text;
 
   /// The letters, signs and emoji that could not be written, or only without
@@ -65,7 +65,7 @@ class WritableText {
       rune >= 0xFE00 && rune <= 0xFE0F ||
       rune == 0xFEFF;
 
-  /// Everything that all of the bundled handwriting fonts were cut down to.
+  /// Everything that the bundled handwriting was cut down to.
   static const _ranges = [
     (0x20, 0x7E),
     (0xA0, 0xAC),

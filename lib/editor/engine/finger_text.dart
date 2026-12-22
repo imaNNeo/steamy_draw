@@ -7,51 +7,27 @@ import 'package:steamy_draw/editor/engine/outline_tracer.dart';
 import 'package:steamy_draw/editor/engine/picture_image.dart';
 import 'package:steamy_draw/editor/engine/writable_text.dart';
 
-/// Handwriting for Persian and Latin letters alike.
-enum FingerFont {
-  mikhak('Mikhak', thickening: 0.075),
-  playpen('PlaypenSansArabic', thickening: 0.09);
-
-  const FingerFont(this.family, {required this.thickening});
-
-  final String family;
-
-  /// What the thin letters gain to become a fingertip wide, in ems.
-  final double thickening;
-}
-
 /// [text] laid out in letters as thick and round as a fingertip leaves them.
 ///
 /// Sizes are in hundredths of an em. Scale the canvas to get another size.
 class FingerText {
-  FingerText(String text, this.font, {double lineWidth = double.infinity})
+  FingerText(String text, {double lineWidth = double.infinity})
     : _lines = [
-        for (final line in text.split('\n'))
-          ..._Line.wrapped(line, font, lineWidth),
+        for (final line in text.split('\n')) ..._Line.wrapped(line, lineWidth),
       ];
 
   /// Lays [text] out for [room], over more lines than were typed only when it
-  /// would otherwise be thinner than [readable]. The finger is [thickest] at
-  /// most. Words stay whole, unless one is so long that nobody could read it.
-  factory FingerText.fitted(
-    String text,
-    FingerFont font, {
-    required Size room,
-    double readable = 7,
-    double thickest = maxThickness,
-  }) {
-    final asTyped = FingerText(text, font);
+  /// would otherwise be thinner than can be read. The finger is [maxThickness]
+  /// at most. Words stay whole, unless one is so long that nobody could read it.
+  factory FingerText.fitted(String text, {required Size room}) {
+    final asTyped = FingerText(text);
     var best = asTyped;
-    double finger() => best.scaleFor(room, thickest) * thickness;
+    double finger() => best.scaleFor(room) * thickness;
     void wrap({required double narrowest, required double until}) {
       for (var parts = 2; parts <= 24 && finger() < until; parts++) {
         final width = asTyped.size.width / parts * 1.08;
-        final wrapped = FingerText(
-          text,
-          font,
-          lineWidth: max(width, narrowest),
-        );
-        if (wrapped.scaleFor(room, thickest) * thickness > finger()) {
+        final wrapped = FingerText(text, lineWidth: max(width, narrowest));
+        if (wrapped.scaleFor(room) * thickness > finger()) {
           if (best != asTyped) best.dispose();
           best = wrapped;
         } else {
@@ -61,8 +37,8 @@ class FingerText {
       }
     }
 
-    wrap(narrowest: asTyped._widestWord + 1, until: readable);
-    wrap(narrowest: 0, until: readable * 0.4);
+    wrap(narrowest: asTyped._widestWord + 1, until: _readable);
+    wrap(narrowest: 0, until: _readable * 0.4);
     if (best != asTyped) asTyped.dispose();
     return best;
   }
@@ -75,7 +51,9 @@ class FingerText {
   /// The widest finger that new text gets, in screen pixels.
   static const double maxThickness = 30;
 
-  final FingerFont font;
+  /// How wide, in screen pixels, the finger should at least be.
+  static const double _readable = 7;
+
   final List<_Line> _lines;
 
   late final Size size = Size(
@@ -87,10 +65,10 @@ class FingerText {
       _lines.fold(0, (width, line) => max(width, line.widestWord));
 
   /// How much larger this can be drawn in [room].
-  double scaleFor(Size room, [double thickest = maxThickness]) => [
+  double scaleFor(Size room) => [
     room.width / size.width,
     room.height / size.height,
-    thickest / thickness,
+    maxThickness / thickness,
   ].reduce(min);
 
   void paint(Canvas canvas, Color color) {
@@ -109,21 +87,19 @@ class FingerText {
 }
 
 class _Line {
-  _Line(String text, FingerFont font, TextDirection direction)
-    : _ink = _layOut(text, font, direction, _inkPaint),
-      _rim = _layOut(
-        text,
-        font,
-        direction,
-        _roundPaint(font.thickening * FingerText.em),
-      );
+  /// What the thin letters of the font gain to become a fingertip wide, in ems.
+  static const _thickening = 0.075;
+
+  _Line(String text, TextDirection direction)
+    : _ink = _layOut(text, direction, _inkPaint),
+      _rim = _layOut(text, direction, _roundPaint(_thickening * FingerText.em));
 
   /// Breaks [text] into lines of at most [width]. They are laid out one by one,
   /// because inside a wrapped paragraph hearts end up beside their gaps.
-  static List<_Line> wrapped(String text, FingerFont font, double width) {
+  static List<_Line> wrapped(String text, double width) {
     final direction = directionOf(text);
-    if (width.isInfinite) return [_Line(text, font, direction)];
-    final whole = _layOut(text, font, direction, _inkPaint, width);
+    if (width.isInfinite) return [_Line(text, direction)];
+    final whole = _layOut(text, direction, _inkPaint, width);
     final lines = <_Line>[];
     for (var start = 0; start < text.length;) {
       final end = max(
@@ -131,7 +107,7 @@ class _Line {
         whole.getLineBoundary(TextPosition(offset: start)).end,
       );
       final line = text.substring(start, end).trim();
-      if (line.isNotEmpty) lines.add(_Line(line, font, direction));
+      if (line.isNotEmpty) lines.add(_Line(line, direction));
       start = end;
     }
     whole.dispose();
@@ -160,7 +136,6 @@ class _Line {
 
   static TextPainter _layOut(
     String text,
-    FingerFont font,
     TextDirection direction,
     Paint paint, [
     double width = double.infinity,
@@ -170,7 +145,7 @@ class _Line {
         textDirection: direction,
         text: TextSpan(
           style: TextStyle(
-            fontFamily: font.family,
+            fontFamily: 'Mikhak',
             fontSize: _em,
             height: 1.45,
             foreground: paint,
@@ -237,25 +212,16 @@ class _Line {
 /// The outline of written words. Its middle is at the origin and its unit is
 /// the width of the finger.
 class TextShape {
-  TextShape._(
-    this.text,
-    this.font,
-    this.path,
-    this.stamp,
-    List<List<Offset>> outlines,
-  ) : _outer = [
+  TextShape._(this.text, this.path, this.stamp, List<List<Offset>> outlines)
+    : _outer = [
         for (final outline in outlines)
           if (_area(outline) > 0) outline,
       ];
 
   /// Writes [text], wrapped to suit a screen area of size [screen]. Null if
   /// there is nothing to see.
-  static Future<TextShape?> write(
-    String text,
-    FingerFont font, {
-    required Size screen,
-  }) async {
-    final written = FingerText.fitted(text, font, room: _roomOn(screen));
+  static Future<TextShape?> write(String text, {required Size screen}) async {
+    final written = FingerText.fitted(text, room: _roomOn(screen));
     const margin = FingerText.em * 0.6;
     final size = Size(
       written.size.width + margin * 2,
@@ -284,11 +250,10 @@ class TextShape {
         [for (final point in outline) (point - middle) / FingerText.thickness],
     ];
     final path = smoothPath(placed);
-    return TextShape._(text, font, path, await TextStamp.of(path), placed);
+    return TextShape._(text, path, await TextStamp.of(path), placed);
   }
 
   final String text;
-  final FingerFont font;
   final Path path;
 
   /// A picture of [path] for the mask of what was wiped.

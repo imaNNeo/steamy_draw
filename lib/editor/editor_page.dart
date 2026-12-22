@@ -49,7 +49,7 @@ class _EditorPageState extends State<EditorPage> {
 
   /// What the text sheet opens with: all that was typed and is not yet left on
   /// the glass.
-  Writing _writing = (text: '', font: FingerFont.mikhak);
+  String _writing = '';
 
   /// Whether a text is on its way from the sheet to the glass. A second tap on
   /// the sheet's button must not reach what is behind it.
@@ -164,8 +164,8 @@ class _EditorPageState extends State<EditorPage> {
 
   Future<void> _write() async {
     if (_glass.textDraft?.shape case final shape?
-        when _writing.text.trim().isEmpty) {
-      _writing = (text: shape.text, font: shape.font);
+        when _writing.trim().isEmpty) {
+      _writing = shape.text;
     }
     final sheet = askWriting(
       context,
@@ -183,11 +183,10 @@ class _EditorPageState extends State<EditorPage> {
     }
   }
 
-  Future<void> _draft(Writing? writing) async {
+  Future<void> _draft(String? writing) async {
     if (writing == null || !mounted) return;
     final shape = await TextShape.write(
-      writing.text,
-      writing.font,
+      writing,
       screen: _glass.visibleArea.size * _glass.viewScale,
     );
     if (mounted && shape != null) _glass.draftText(shape);
@@ -196,7 +195,7 @@ class _EditorPageState extends State<EditorPage> {
   void _keepText() {
     if (_glass.textDraft == null) return;
     _glass.confirmText();
-    _writing = (text: '', font: _writing.font);
+    _writing = '';
   }
 
   void _finish() {

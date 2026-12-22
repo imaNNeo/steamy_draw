@@ -86,11 +86,7 @@ void main() {
 
   test('text stays upright and the water runs on', () async {
     final glass = await glassOf(300, 400);
-    final shape = await TextShape.write(
-      'Love',
-      FingerFont.mikhak,
-      screen: const Size(300, 400),
-    );
+    final shape = await TextShape.write('Love', screen: const Size(300, 400));
     glass
       ..draftText(shape!)
       ..confirmText();

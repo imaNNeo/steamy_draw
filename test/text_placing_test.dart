@@ -26,14 +26,14 @@ void main() {
   );
 
   group('the sheet', () {
-    Writing? written;
-    Writing? unfinished;
+    String? written;
+    String? unfinished;
 
     Future<void> open(
       WidgetTester tester, {
       Size screen = const Size(320, 568),
       double keyboard = 0,
-      Writing initial = (text: '', font: FingerFont.mikhak),
+      String initial = '',
     }) async {
       written = unfinished = null;
       tester.view
@@ -66,17 +66,15 @@ void main() {
     IconButton confirmButton(WidgetTester tester) =>
         tester.widget(find.widgetWithIcon(IconButton, Icons.check));
 
-    testWidgets('gives the text in the chosen handwriting', (tester) async {
+    testWidgets('gives what can be written', (tester) async {
       await open(tester);
       expect(confirmButton(tester).onPressed, isNull);
       await tester.enterText(find.byType(TextField), ' سارا 😍❤️ ');
       await tester.pump();
       expect(find.text(AppTexts.notWritten('😍')), findsOneWidget);
-      await tester.tap(find.bySemanticsLabel(AppTexts.handwritingPlaypen));
-      await tester.pump();
       await tester.tap(confirm());
       await tester.pumpAndSettle();
-      expect(written, (text: 'سارا \u2764', font: FingerFont.playpen));
+      expect(written, 'سارا \u2764');
     });
 
     testWidgets('has nothing to confirm for only emoji', (tester) async {
@@ -96,7 +94,7 @@ void main() {
       expect(find.text(AppTexts.textIsFull), findsOneWidget);
       await tester.tap(confirm());
       await tester.pumpAndSettle();
-      expect(written?.text, 'ا' * 200);
+      expect(written, 'ا' * 200);
     });
 
     testWidgets('tells what was typed when left', (tester) async {
@@ -105,11 +103,11 @@ void main() {
       await tester.tapAt(const Offset(160, 20));
       await tester.pumpAndSettle();
       expect(written, isNull);
-      expect(unfinished?.text, 'سا');
+      expect(unfinished, 'سا');
     });
 
     testWidgets('writes English from the left', (tester) async {
-      await open(tester, initial: (text: 'Love', font: FingerFont.mikhak));
+      await open(tester, initial: 'Love');
       TextField field() => tester.widget(find.byType(TextField));
       expect(field().textDirection, TextDirection.ltr);
       await tester.enterText(find.byType(TextField), 'سارا Love');
@@ -127,7 +125,7 @@ void main() {
           tester,
           screen: screen,
           keyboard: keyboard,
-          initial: (text: 'خیلی دوستت دارم 😍\n' * 4, font: FingerFont.playpen),
+          initial: 'خیلی دوستت دارم 😍\n' * 4,
         );
         final visible =
             Offset.zero & Size(screen.width, screen.height - keyboard);
@@ -279,7 +277,6 @@ void main() {
       await tester.runAsync(() async {
         final shape = await TextShape.write(
           'سارا',
-          FingerFont.mikhak,
           screen: const Size(800, 500),
         );
         glass.draftText(shape!);
@@ -329,11 +326,7 @@ void main() {
       expect(glass.marks, isEmpty);
       await tester.runAsync(() async {
         glass.draftText(
-          (await TextShape.write(
-            'سارا',
-            FingerFont.mikhak,
-            screen: const Size(800, 500),
-          ))!,
+          (await TextShape.write('سارا', screen: const Size(800, 500)))!,
         );
       });
       await tester.pump();

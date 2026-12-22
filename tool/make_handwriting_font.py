@@ -1,10 +1,10 @@
-"""Makes the handwriting fonts in assets/fonts from their variable originals.
+"""Makes the handwriting font in assets/fonts from its variable original.
 
     pip install fonttools
-    python3 tool/make_handwriting_fonts.py Mikhak.ttf PlaypenSansArabic.ttf
+    python3 tool/make_handwriting_font.py Mikhak.ttf
 
-Each font is cut down to the characters listed in WritableText. Turkish, Azeri
-and Kurdish letters that an original lacks are put together from its own parts.
+It is cut down to the characters listed in WritableText. Turkish, Azeri and
+Kurdish letters that the original lacks are put together from its own parts.
 """
 
 import re
@@ -25,10 +25,7 @@ from fontTools.varLib.instancer import instantiateVariableFont
 ROOT = Path(__file__).parent.parent
 LIST = ROOT / "lib/editor/engine/writable_text.dart"
 
-FONTS = {
-    "mikhak.ttf": dict(wght=250, DSTY=2.8, KSHD=100),
-    "playpen-sans-arabic.ttf": dict(wght=100),
-}
+AXES = dict(wght=250, DSTY=2.8, KSHD=100)
 
 
 def writable():
@@ -171,5 +168,4 @@ def make(source, target, axes, runes):
 
 
 if __name__ == "__main__":
-    for source, (name, axes) in zip(sys.argv[1:], FONTS.items(), strict=True):
-        make(source, ROOT / "assets/fonts" / name, axes, writable())
+    make(sys.argv[1], ROOT / "assets/fonts/mikhak.ttf", AXES, writable())
