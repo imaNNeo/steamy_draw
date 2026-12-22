@@ -28,7 +28,7 @@ class ResultNotice extends StatelessWidget {
     final colors = theme.colorScheme;
     final foreground = isError ? colors.onErrorContainer : colors.onSurface;
     return Card(
-      margin: const EdgeInsets.only(bottom: 12),
+      margin: const EdgeInsets.only(bottom: 8),
       color: isError ? colors.errorContainer : colors.surfaceContainerHighest,
       child: Padding(
         padding: const EdgeInsetsDirectional.fromSTEB(12, 10, 12, 0),

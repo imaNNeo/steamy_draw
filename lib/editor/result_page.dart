@@ -7,6 +7,7 @@ import 'package:steamy_draw/editor/sharing/picture_outlet.dart';
 import 'package:steamy_draw/editor/sharing/result_controller.dart';
 import 'package:steamy_draw/editor/widgets/confirm_leave_dialog.dart';
 import 'package:steamy_draw/editor/widgets/result_actions.dart';
+import 'package:steamy_draw/editor/widgets/scroll_edge_fade.dart';
 import 'package:steamy_draw/editor/widgets/shape_picker.dart';
 import 'package:steamy_draw/resources.dart';
 
@@ -97,19 +98,29 @@ class _ResultPageState extends State<ResultPage> {
   @override
   Widget build(BuildContext context) {
     final result = _result;
-    final preview = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      child: Center(
-        child: result != null
-            ? _Preview(bytes: result.picture.bytes)
-            : _failed
-            ? TextButton.icon(
-                onPressed: () => _choose(_shape),
-                icon: const Icon(Icons.refresh),
-                label: const Text(AppTexts.saveFailed),
-              )
-            : const CircularProgressIndicator(),
-      ),
+    final preview = Column(
+      children: [
+        const Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: BackButton(),
+        ),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Center(
+              child: result != null
+                  ? _Preview(bytes: result.picture.bytes)
+                  : _failed
+                  ? TextButton.icon(
+                      onPressed: () => _choose(_shape),
+                      icon: const Icon(Icons.refresh),
+                      label: const Text(AppTexts.saveFailed),
+                    )
+                  : const CircularProgressIndicator(),
+            ),
+          ),
+        ),
+      ],
     );
     final actions = Column(
       mainAxisSize: MainAxisSize.min,
@@ -132,7 +143,9 @@ class _ResultPageState extends State<ResultPage> {
     return Theme(
       data: AppThemes.editor,
       child: Scaffold(
-        appBar: AppBar(toolbarHeight: 48),
+        // Only colours the status bar. The back button sits above the picture,
+        // which leaves the full height to the actions in landscape.
+        appBar: AppBar(toolbarHeight: 0, automaticallyImplyLeading: false),
         body: SafeArea(
           child: LayoutBuilder(
             builder: (context, constraints) =>
@@ -145,7 +158,10 @@ class _ResultPageState extends State<ResultPage> {
                           maxWidth: 480,
                           maxHeight: constraints.maxHeight * 0.7,
                         ),
-                        child: SingleChildScrollView(child: actions),
+                        child: ScrollEdgeFade(
+                          axis: Axis.vertical,
+                          child: SingleChildScrollView(child: actions),
+                        ),
                       ),
                     ],
                   )
@@ -155,7 +171,10 @@ class _ResultPageState extends State<ResultPage> {
                       SizedBox(
                         width: 320,
                         child: Center(
-                          child: SingleChildScrollView(child: actions),
+                          child: ScrollEdgeFade(
+                            axis: Axis.vertical,
+                            child: SingleChildScrollView(child: actions),
+                          ),
                         ),
                       ),
                     ],

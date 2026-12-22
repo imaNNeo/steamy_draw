@@ -37,9 +37,10 @@ class _ResultActionsState extends State<ResultActions> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (result != null && result.isSaved) _savedNotice(result),
           if (result?.problem case final problem?)
-            _problemNotice(result!, problem),
+            _problemNotice(result!, problem)
+          else if (result != null && result.isSaved)
+            _savedNotice(result),
           LayoutBuilder(
             builder: (context, constraints) {
               final wide =
@@ -137,6 +138,10 @@ class _ResultActionsState extends State<ResultActions> {
         result.save,
       ),
       ResultProblem.noSpace => (AppTexts.saveNoSpace, result.save),
+      ResultProblem.saveFailed when result.isSaved => (
+        AppTexts.downloadAgainFailed,
+        result.saveAgain,
+      ),
       ResultProblem.saveFailed => (AppTexts.saveNotDone, result.save),
       ResultProblem.shareFailed => (AppTexts.shareFailed, () => _share(result)),
       ResultProblem.galleryFailed => (

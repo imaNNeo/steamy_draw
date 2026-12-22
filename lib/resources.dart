@@ -16,7 +16,7 @@ class AppTexts {
   static const String brushSize = 'اندازه قلم';
   static const String steam = 'بخار';
   static const String steamLoadFailed =
-      'این بخار باز نشد. اینترنت را بررسی کنید و دوباره امتحان کنید.';
+      'این بخار باز نشد. اینترنت را بررسی کنید و دوباره تلاش کنید.';
   static const String fog = 'غلظت بخار';
 
   static const String writeText = 'نوشتن متن';
@@ -40,8 +40,8 @@ class AppTexts {
   static const String shapeSquare = 'مربع';
   static const String shapeStory = 'استوری';
 
-  static const String imageLoadFailed = 'تصویر باز نشد. دوباره امتحان کنید.';
-  static const String saveFailed = 'ساخت تصویر انجام نشد. دوباره امتحان کنید.';
+  static const String imageLoadFailed = 'تصویر باز نشد. دوباره تلاش کنید.';
+  static const String saveFailed = 'ساخت تصویر انجام نشد. دوباره تلاش کنید.';
 
   static const String finishedPicture = 'تصویر نهایی';
   static const String save = 'ذخیره';
@@ -56,9 +56,11 @@ class AppTexts {
   static const String savedInDownloads =
       'تصویر در پوشه دانلودها (Downloads) ذخیره شد.';
   static const String savedInsteadOfShared =
-      'این مرورگر نمی‌تواند تصویر را مستقیم به برنامه‌های دیگر بفرستد. تصویر در '
-      'پوشه دانلودها (Downloads) ذخیره شد؛ از آنجا بفرستید.';
+      'این مرورگر نمی‌تواند تصویر را مستقیم بفرستد. تصویر در پوشه دانلودها '
+      '(Downloads) ذخیره شد؛ از آنجا بفرستید.';
   static const String downloadAgain = 'دانلود دوباره';
+  static const String downloadAgainFailed =
+      'دانلود دوباره انجام نشد. دوباره تلاش کنید.';
   static const String savePermissionDenied =
       'برنامه اجازه ذخیره در گالری را ندارد. دوباره تلاش کنید و اجازه بدهید. '
       'اگر سؤالی نیامد، در تنظیمات گوشی اجازه «عکس‌ها» یا «حافظه» را به برنامه '

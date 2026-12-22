@@ -1,8 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Fades out the ends of a sideways scrolling [child] where it goes on.
+/// Fades out the ends of a [child] that scrolls along [axis] where it goes on.
 class ScrollEdgeFade extends StatefulWidget {
-  const ScrollEdgeFade({super.key, required this.child});
+  const ScrollEdgeFade({
+    super.key,
+    this.axis = Axis.horizontal,
+    required this.child,
+  });
+
+  final Axis axis;
 
   final Widget child;
 
@@ -11,7 +17,7 @@ class ScrollEdgeFade extends StatefulWidget {
 }
 
 class _ScrollEdgeFadeState extends State<ScrollEdgeFade> {
-  static const _width = 28.0;
+  static const _length = 28.0;
 
   bool _moreBefore = false;
   bool _moreAfter = false;
@@ -30,6 +36,7 @@ class _ScrollEdgeFadeState extends State<ScrollEdgeFade> {
 
   @override
   Widget build(BuildContext context) {
+    final sideways = widget.axis == Axis.horizontal;
     const solid = Color(0xFF000000), clear = Color(0x00000000);
     return NotificationListener<ScrollMetricsNotification>(
       onNotification: (notification) => _update(notification.metrics),
@@ -38,10 +45,15 @@ class _ScrollEdgeFadeState extends State<ScrollEdgeFade> {
         child: ShaderMask(
           blendMode: BlendMode.dstIn,
           shaderCallback: (bounds) {
-            final share = (_width / bounds.width).clamp(0.0, 0.5);
+            final share = (_length / (sideways ? bounds.width : bounds.height))
+                .clamp(0.0, 0.5);
             return LinearGradient(
-              begin: AlignmentDirectional.centerStart,
-              end: AlignmentDirectional.centerEnd,
+              begin: sideways
+                  ? AlignmentDirectional.centerStart
+                  : Alignment.topCenter,
+              end: sideways
+                  ? AlignmentDirectional.centerEnd
+                  : Alignment.bottomCenter,
               colors: [
                 _moreBefore ? clear : solid,
                 solid,

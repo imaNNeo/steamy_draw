@@ -72,9 +72,13 @@ const handwritingFiles = {
 /// Tests draw every letter as a box until the real fonts are loaded.
 Future<void> loadHandwriting() async {
   for (final MapEntry(key: family, value: path) in handwritingFiles.entries) {
-    final bytes = File(path).readAsBytesSync();
-    await (FontLoader(
-      family,
-    )..addFont(Future.value(ByteData.sublistView(bytes)))).load();
+    await loadFont(family, path);
   }
+}
+
+Future<void> loadFont(String family, String path) {
+  final bytes = File(path).readAsBytesSync();
+  return (FontLoader(
+    family,
+  )..addFont(Future.value(ByteData.sublistView(bytes)))).load();
 }

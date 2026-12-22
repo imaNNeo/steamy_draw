@@ -15,12 +15,14 @@ class PictureFile {
 
   String get mimeType => _isJpeg ? 'image/jpeg' : 'image/png';
 
-  /// Without the extension. Sorts by time, such as steamy_draw_20261222_143005.
+  /// Without the extension. Sorts by time, down to the millisecond so that
+  /// shapes made right after each other differ:
+  /// steamy_draw_20261222_143005_042.
   String get baseName {
     String pad(int value, [int width = 2]) => '$value'.padLeft(width, '0');
     final date = '${pad(_time.year, 4)}${pad(_time.month)}${pad(_time.day)}';
     final clock = '${pad(_time.hour)}${pad(_time.minute)}${pad(_time.second)}';
-    return 'steamy_draw_${date}_$clock';
+    return 'steamy_draw_${date}_${clock}_${pad(_time.millisecond, 3)}';
   }
 
   String get name => '$baseName.${_isJpeg ? 'jpg' : 'png'}';

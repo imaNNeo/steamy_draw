@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
@@ -30,6 +31,8 @@ abstract interface class PictureOutlet {
   /// Throws a [SaveException] when the picture could not be saved.
   Future<void> save(PictureFile picture);
 
+  /// Throws when sharing is possible but failed.
+  ///
   /// [origin] is the button on screen; tablets show the sheet next to it.
   Future<ShareOutcome> share(PictureFile picture, {Rect? origin});
 
@@ -68,8 +71,20 @@ class GalleryOutlet implements PictureOutlet {
   }
 
   @override
-  Future<ShareOutcome> share(PictureFile picture, {Rect? origin}) =>
-      _openShareSheet(picture, origin);
+  Future<ShareOutcome> share(PictureFile picture, {Rect? origin}) async {
+    // Given only bytes, share_plus writes a new temporary file each time and
+    // never deletes it. The last file stays: an app may still be reading it.
+    final folder = Directory('${Directory.systemTemp.path}/shared_picture');
+    if (await folder.exists()) await folder.delete(recursive: true);
+    await folder.create(recursive: true);
+    final file = File('${folder.path}/${picture.name}');
+    await file.writeAsBytes(picture.bytes);
+    return _openShareSheet(
+      XFile(file.path, mimeType: picture.mimeType),
+      picture.name,
+      origin,
+    );
+  }
 
   @override
   Future<void> openGallery() => Gal.open();
@@ -89,9 +104,15 @@ class BrowserOutlet implements PictureOutlet {
   @override
   Future<ShareOutcome> share(PictureFile picture, {Rect? origin}) async {
     try {
-      return await _openShareSheet(picture, origin);
-    } catch (_) {
-      return ShareOutcome.unsupported;
+      return await _openShareSheet(_asXFile(picture), picture.name, origin);
+    } catch (e) {
+      // share_plus throws a plain Exception either way. Its message names
+      // canShare() when the browser cannot share files, and share() when it
+      // can but this attempt failed or was denied.
+      if ('$e'.contains('Navigator.canShare()')) {
+        return ShareOutcome.unsupported;
+      }
+      rethrow;
     }
   }
 
@@ -106,11 +127,15 @@ XFile _asXFile(PictureFile picture) => XFile.fromData(
   name: picture.name,
 );
 
-Future<ShareOutcome> _openShareSheet(PictureFile picture, Rect? origin) async {
+Future<ShareOutcome> _openShareSheet(
+  XFile file,
+  String name,
+  Rect? origin,
+) async {
   final result = await SharePlus.instance.share(
     ShareParams(
-      files: [_asXFile(picture)],
-      fileNameOverrides: [picture.name],
+      files: [file],
+      fileNameOverrides: [name],
       sharePositionOrigin: origin,
       downloadFallbackEnabled: false,
     ),

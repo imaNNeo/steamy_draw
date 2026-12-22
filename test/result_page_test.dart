@@ -11,6 +11,8 @@ import 'package:steamy_draw/editor/sharing/picture_file.dart';
 import 'package:steamy_draw/editor/sharing/picture_outlet.dart';
 import 'package:steamy_draw/resources.dart';
 
+import 'helpers.dart';
+
 Uint8List onePixel() => base64Decode(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9'
   'awAAAABJRU5ErkJggg==',
@@ -72,6 +74,8 @@ class FakeOutlet implements PictureOutlet {
 void main() {
   late FakeOutlet outlet;
   late FakePicture picture;
+
+  setUpAll(() => loadFont('IranSans', 'assets/fonts/iransans.ttf'));
 
   setUp(() {
     outlet = FakeOutlet();
@@ -140,6 +144,23 @@ void main() {
 
     await tap(tester, AppTexts.downloadAgain);
     expect(outlet.saved, hasLength(2));
+  });
+
+  testWidgets('a failed second download can be tried again', (tester) async {
+    outlet = FakeOutlet(place: SavePlace.downloads);
+    await open(tester);
+    await tap(tester, AppTexts.save);
+
+    outlet.onSave = () async => throw Exception('blocked');
+    await tap(tester, AppTexts.downloadAgain);
+    expect(find.text(AppTexts.downloadAgainFailed), findsOneWidget);
+    expect(find.text(AppTexts.savedInDownloads), findsNothing);
+
+    outlet.onSave = () async {};
+    await tap(tester, AppTexts.tryAgain);
+    expect(outlet.saved, hasLength(3));
+    expect(find.text(AppTexts.downloadAgainFailed), findsNothing);
+    expect(find.text(AppTexts.savedInDownloads), findsOneWidget);
   });
 
   testWidgets('repeated taps save once', (tester) async {
@@ -272,6 +293,31 @@ void main() {
     await tap(tester, AppTexts.save);
     expect(outlet.saved, hasLength(1));
   });
+
+  for (final size in const [Size(280, 653), Size(640, 360), Size(390, 844)]) {
+    testWidgets('all buttons are in sight on $size after saving', (
+      tester,
+    ) async {
+      outlet = FakeOutlet(place: SavePlace.downloads)
+        ..onShare = () async => ShareOutcome.unsupported;
+      await open(tester, size: size);
+      await tap(tester, AppTexts.share);
+      expect(find.text(AppTexts.savedInsteadOfShared), findsOneWidget);
+      for (final label in [
+        AppTexts.shapeOriginal,
+        AppTexts.downloadAgain,
+        AppTexts.saved,
+        AppTexts.share,
+        AppTexts.makeAnother,
+      ]) {
+        final box = tester.getRect(find.text(label));
+        expect(box.top, greaterThanOrEqualTo(0), reason: label);
+        expect(box.bottom, lessThanOrEqualTo(size.height - 12), reason: label);
+      }
+      final scroll = tester.state<ScrollableState>(find.byType(Scrollable));
+      expect(scroll.position.maxScrollExtent, 0);
+    });
+  }
 
   for (final size in const [Size(280, 653), Size(640, 360), Size(820, 1180)]) {
     testWidgets('fits $size with large text', (tester) async {
