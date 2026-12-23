@@ -11,7 +11,6 @@ import 'package:steamy_draw/editor/editor_page.dart';
 import 'package:steamy_draw/editor/engine/photo_loader.dart';
 import 'package:steamy_draw/editor/engine/steam_look.dart';
 import 'package:steamy_draw/editor/engine/steam_previews.dart';
-import 'package:steamy_draw/editor/widgets/floating_styles.dart';
 import 'package:steamy_draw/editor/widgets/labelled_slider.dart';
 import 'package:steamy_draw/editor/widgets/steam_strip.dart';
 import 'package:steamy_draw/presentation/pages/home/home_glass.dart';
@@ -41,7 +40,7 @@ class _HomePageState extends State<HomePage> {
   /// The sample that was tapped, while its photo is on its way.
   Background? _coming;
   int _lastLoad = 0;
-  bool _isBusy = false;
+  bool _isPicking = false;
   bool _failed = false;
 
   /// The steam on the photo, and the one on its way. Until that is there, the
@@ -49,7 +48,9 @@ class _HomePageState extends State<HomePage> {
   Steam? _steam;
   SteamLook? _look;
   Steam? _comingSteam;
-  double _fog = 0.6;
+
+  /// Thin enough to see which photo it is.
+  double _fog = 0.4;
   SteamPreviews? _previews;
 
   @override
@@ -77,18 +78,27 @@ class _HomePageState extends State<HomePage> {
     final first = appData.defaultBackgrounds
         .where((photo) => !photo.image.startsWith('http'))
         .firstOrNull;
-    if (_photo != null) {
-      _steamUp();
-    } else if (first != null) {
-      await _showSample(first);
-    }
+    if (first != null && _lastLoad == 0) await _showSample(first);
   }
 
-  /// Puts [photo] behind the glass. The page takes ownership.
-  void _show(ui.Image photo, Object? choice) {
-    _lastLoad++;
+  /// Puts [photo] behind the glass, together with its steam, unless something
+  /// else is chosen meanwhile. The page takes ownership.
+  Future<void> _show(ui.Image photo, Object? choice) async {
+    final load = ++_lastLoad;
     final old = _photo;
-    final suits = old != null && _isLandscape(old) == _isLandscape(photo);
+    SteamLook? look;
+    if (old == null || _isLandscape(old) != _isLandscape(photo)) {
+      try {
+        look = await _lookFor(photo);
+      } catch (_) {
+        photo.dispose();
+        rethrow;
+      }
+      if (!mounted || load != _lastLoad) {
+        look.dispose();
+        return photo.dispose();
+      }
+    }
     setState(() {
       _photo = photo;
       _choice = choice;
@@ -96,22 +106,29 @@ class _HomePageState extends State<HomePage> {
       _failed = false;
       _previews?.dispose();
       _previews = _step == StartStep.steam ? SteamPreviews(photo) : null;
-      if (!suits) {
+      if (look != null) {
         _look?.dispose();
-        _look = null;
+        _look = look;
       }
     });
     old?.dispose();
-    _steamUp();
+  }
+
+  /// The chosen steam for [photo], or the first one if that can't be had.
+  Future<SteamLook> _lookFor(ui.Image photo) async {
+    final landscape = _isLandscape(photo);
+    final first = (await AppRepository().getAppData()).steams.first;
+    if (_steam case final steam? when steam.slug != first.slug) {
+      try {
+        return await SteamLook.load(steam, landscape: landscape);
+      } catch (_) {
+        _steam = null;
+      }
+    }
+    return SteamLook.load(first, landscape: landscape);
   }
 
   static bool _isLandscape(ui.Image photo) => photo.width >= photo.height;
-
-  /// Puts the chosen steam on the photo, or else the first one.
-  void _steamUp() {
-    final steam = _comingSteam ?? _steam ?? _appData?.steams.firstOrNull;
-    if (steam != null) _selectSteam(steam);
-  }
 
   Future<void> _selectSteam(Steam steam) async {
     final photo = _photo;
@@ -151,32 +168,24 @@ class _HomePageState extends State<HomePage> {
       final photo = await loadUiImage(sample.image);
       // Something else may have been chosen in the meantime.
       if (!mounted || load != _lastLoad) return photo.dispose();
-      _show(photo, sample);
+      await _show(photo, sample);
     } catch (_) {
-      if (mounted && load == _lastLoad) _fail();
+      if (mounted && sample == _coming) _fail();
     }
   }
 
-  Future<void> _showOwn(ImageSource source) =>
-      _replacePhoto(() => pickPhoto(source), source);
-
-  Future<void> _turn() => _replacePhoto(() => turnPhoto(_photo!), _choice);
-
-  Future<void> _replacePhoto(
-    Future<ui.Image?> Function() load,
-    Object? choice,
-  ) async {
-    if (_isBusy) return;
-    _isBusy = true;
+  Future<void> _showOwn(ImageSource source) async {
+    if (_isPicking) return;
+    _isPicking = true;
     try {
-      final photo = await load();
+      final photo = await pickPhoto(source);
       if (photo == null) return;
       if (!mounted) return photo.dispose();
-      _show(photo, choice);
+      await _show(photo, source);
     } catch (_) {
       if (mounted) _fail();
     } finally {
-      _isBusy = false;
+      _isPicking = false;
     }
   }
 
@@ -194,24 +203,30 @@ class _HomePageState extends State<HomePage> {
   static bool _isSideBySide(Size size) =>
       size.width > size.height && size.width >= 560;
 
-  Rect _heartArea(Size size) {
+  /// The middle of what is free on a glass of size [glass]: beside the words
+  /// and the card, or above them. As the card opens, it moves along.
+  Rect _heartArea(Size glass) {
+    final page = MediaQuery.sizeOf(context);
     final padding = MediaQuery.paddingOf(context);
-    final sideBySide = _isSideBySide(MediaQuery.sizeOf(context));
-    final free = _step != null
-        ? Rect.fromLTRB(
-            sideBySide ? StartCard.corner : 0,
-            padding.top,
-            size.width,
-            size.height - (sideBySide ? 0 : StartCard.corner),
-          )
-        : sideBySide
+    final free = _isSideBySide(page)
         // The words are at the left, where reading ends.
-        ? Rect.fromLTRB(_introWidth(size) + 24, 0, size.width, size.height)
+        ? Rect.fromLTRB(
+            max(
+              glass.width < page.width ? StartCard.corner : 0,
+              _introWidth(page) + 24 - (page.width - glass.width),
+            ),
+            0,
+            glass.width,
+            glass.height,
+          )
         : Rect.fromLTRB(
             0,
             padding.top,
-            size.width,
-            size.height - padding.bottom - _introHeight,
+            glass.width,
+            min(
+              glass.height - StartCard.corner,
+              page.height - padding.bottom - _introHeight,
+            ),
           );
     final side = (free.shortestSide * 0.62).clamp(80.0, 360.0);
     return Rect.fromCenter(center: free.center, width: side, height: side);
@@ -241,7 +256,7 @@ class _HomePageState extends State<HomePage> {
 
   Widget _page(Size size) {
     final sideBySide = _isSideBySide(size);
-    final photo = _photo;
+    final photo = _photo, look = _look;
     final choosing = _step != null;
     return Stack(
       fit: StackFit.expand,
@@ -254,7 +269,7 @@ class _HomePageState extends State<HomePage> {
               child: Stack(
                 clipBehavior: Clip.none,
                 children: [
-                  if (photo != null)
+                  if (photo != null && look != null)
                     PositionedDirectional(
                       top: 0,
                       start: 0,
@@ -262,21 +277,9 @@ class _HomePageState extends State<HomePage> {
                       bottom: choosing && !sideBySide ? -StartCard.corner : 0,
                       child: HomeGlass(
                         photo: photo,
-                        look: _look,
-                        // Thin enough at first to see which photo it is.
-                        fog: _step == StartStep.photo ? 0.25 : _fog,
+                        look: look,
+                        fog: _fog,
                         heartArea: _heartArea,
-                      ),
-                    ),
-                  if (_step == StartStep.photo && photo != null)
-                    Positioned(
-                      top: MediaQuery.paddingOf(context).top + 12,
-                      right: MediaQuery.paddingOf(context).right + 12,
-                      child: IconButton(
-                        tooltip: AppTexts.turnPhoto,
-                        style: FloatingStyles.round,
-                        icon: const Icon(Icons.rotate_90_degrees_cw_outlined),
-                        onPressed: _turn,
                       ),
                     ),
                 ],
@@ -431,8 +434,12 @@ class _HomePageState extends State<HomePage> {
       return;
     }
     if (!mounted) return photo.dispose();
-    _show(photo, null);
-    setState(() => _step = StartStep.photo);
+    try {
+      await _show(photo, null);
+    } catch (_) {
+      return; // Without any steam, there is nothing to go on with.
+    }
+    if (mounted) setState(() => _step = StartStep.photo);
   }
 }
 

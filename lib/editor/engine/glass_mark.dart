@@ -25,11 +25,25 @@ sealed class GlassMark {
 
   /// Width of the line it is written with. Its edges are softened to suit.
   double get thickness;
+
+  /// The mark with its drops on a photo where its places are [place], and
+  /// [scale] times as large.
+  GlassMark moved(Offset Function(Offset) place, double scale) {
+    final mark = _movedAlone(place, scale);
+    mark.drops.addAll([
+      for (final drop in drops) Drop.moved(drop, place, scale),
+    ]);
+    return mark;
+  }
+
+  GlassMark _movedAlone(Offset Function(Offset) place, double scale);
 }
 
 /// A finger dragged over the glass.
 class StrokeMark extends GlassMark {
   StrokeMark({required this.width, required Offset start}) : points = [start];
+
+  StrokeMark._through(this.points, {required this.width});
 
   final double width;
 
@@ -50,6 +64,12 @@ class StrokeMark extends GlassMark {
       points.add(point);
     }
   }
+
+  @override
+  StrokeMark _movedAlone(Offset Function(Offset) place, double scale) =>
+      StrokeMark._through([
+        for (final point in points) place(point),
+      ], width: width * scale);
 
   @override
   List<Offset> dripSources(Offset down) => points;
@@ -135,6 +155,10 @@ class TextMark extends GlassMark {
     width: width ?? this.width,
     angle: angle ?? this.angle,
   );
+
+  @override
+  TextMark _movedAlone(Offset Function(Offset) place, double scale) =>
+      copyWith(center: place(center), width: width * scale);
 
   /// This text moved so that its middle is in [view], at least [margin] from the
   /// edge unless the text is smaller than that.

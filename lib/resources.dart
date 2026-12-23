@@ -16,7 +16,7 @@ class AppTexts {
   static const String samplePhoto = 'عکس نمونه';
   static const String camera = 'دوربین';
 
-  static const String done = 'ذخیره';
+  static const String done = 'تمام';
   static const String undo = 'برگرداندن';
   static const String redo = 'انجام دوباره';
   static const String brushSize = 'اندازه قلم';
@@ -24,7 +24,9 @@ class AppTexts {
   static const String hideSettings = 'پنهان کردن تنظیمات';
   static const String steam = 'بخار';
   static const String text = 'متن';
-  static const String turnPhoto = 'چرخاندن';
+  static const String drops = 'قطره‌ها';
+  static const String noDrops = 'بدون قطره';
+  static const String turnPhone = 'با چرخاندن گوشی، عکس بزرگ‌تر می‌شود';
   static const String steamLoadFailed =
       'این بخار باز نشد. اینترنت را بررسی کنید و دوباره تلاش کنید.';
   static const String steamLoading = 'در حال باز شدن';
@@ -52,7 +54,7 @@ class AppTexts {
   static const String saving = 'در حال ذخیره…';
   static const String saved = 'ذخیره شد';
   static const String share = 'اشتراک‌گذاری';
-  static const String makeAnother = 'یکی دیگر بساز';
+  static const String home = 'خانه';
   static const String tryAgain = 'تلاش دوباره';
   static const String savedInGallery =
       'تصویر در گالری گوشی، آلبوم «Foggy Draw» ذخیره شد.';

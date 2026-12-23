@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:steamy_draw/editor/engine/glass_controller.dart';
 import 'package:steamy_draw/editor/engine/glass_shaders.dart';
 import 'package:steamy_draw/editor/editor_page.dart';
 import 'package:steamy_draw/editor/widgets/glass_canvas.dart';
@@ -111,28 +112,39 @@ void main() {
     await settle();
     ui.Image photo() => tester.widget<HomeGlass>(find.byType(HomeGlass)).photo;
     final first = photo();
+    GlassController glass() =>
+        tester.widget<GlassCanvas>(find.byType(GlassCanvas)).glass;
+    Rect heart() {
+      final bounds = glass().marks.single.bounds;
+      final corner = glass().visibleArea.topLeft;
+      return bounds.shift(-corner).topLeft * glass().viewScale &
+          bounds.size * glass().viewScale;
+    }
+
+    for (var i = 0; i < 3; i++) {
+      await settle();
+    }
+    expect(glass().activeStroke, isNull);
     await tester.tap(find.text(AppTexts.start));
     await settle();
 
+    final glassBefore = glass(), heartBefore = heart();
+    final drops = glass().marks.single.drops.length;
     final sample = find.bySemanticsLabel(RegExp(AppTexts.samplePhoto)).at(1);
     expect(tester.getSemantics(sample), isSemantics(isSelected: false));
     await tester.tap(sample);
     await settle();
     expect(photo(), isNot(first));
     expect(first.debugDisposed, isTrue);
+    // The heart is still there, drops and all.
+    expect(glass(), glassBefore);
+    expect(heart().center, within(distance: 1, from: heartBefore.center));
+    expect(heart().width, within(distance: 1, from: heartBefore.width));
+    expect(glass().marks.single.drops, hasLength(drops));
     expect(tester.getSemantics(sample), isSemantics(isSelected: true));
     expect(find.byType(EditorPage), findsNothing);
 
-    final upright = photo();
-    // Its heart is being drawn too, once the glass is steamed up.
-    await settle();
-    final glass = tester.widget<GlassCanvas>(find.byType(GlassCanvas)).glass;
-    expect(glass.marks.isNotEmpty || glass.activeStroke != null, isTrue);
-
-    await tester.tap(find.byTooltip(AppTexts.turnPhoto));
-    await settle();
     final shown = photo();
-    expect((shown.width, shown.height), (upright.height, upright.width));
 
     await tester.tap(find.byIcon(Icons.arrow_forward));
     await settle();
@@ -146,7 +158,7 @@ void main() {
     await tester.drag(find.byType(Slider), const Offset(40, 0));
     await settle();
     final fog = tester.widget<HomeGlass>(find.byType(HomeGlass)).fog;
-    expect(fog, isNot(0.6));
+    expect(fog, isNot(0.4));
 
     await tester.tap(find.text(AppTexts.letsGo));
     await settle();
@@ -163,7 +175,7 @@ void main() {
     expect(find.text(AppTexts.letsGo).hitTestable(), findsOneWidget);
     await tester.binding.handlePopRoute();
     await settle();
-    expect(find.byTooltip(AppTexts.turnPhoto), findsOneWidget);
+    expect(find.text(AppTexts.gallery).hitTestable(), findsOneWidget);
     await tester.tap(find.byIcon(Icons.arrow_back));
     await settle();
     expect(find.byType(PhotoChoices), findsNothing);

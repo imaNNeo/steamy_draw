@@ -154,7 +154,7 @@ void main() {
           ),
         ),
       );
-      final slider = tester.getSize(find.byType(Slider).hitTestable());
+      final slider = tester.getSize(find.byType(Slider).hitTestable().first);
       expect(slider.width, greaterThanOrEqualTo(120), reason: '$width');
       expect(slider.height, greaterThanOrEqualTo(48));
     }
@@ -183,7 +183,7 @@ void main() {
           ),
         ),
       );
-      final slider = tester.getRect(find.byType(Slider).hitTestable());
+      final slider = tester.getRect(find.byType(Slider).hitTestable().first);
       for (final (end, inwards) in [(0.0, 1.0), (1.0, -1.0)]) {
         final thumb = end == 0
             ? slider.centerLeft + const Offset(14, 0)

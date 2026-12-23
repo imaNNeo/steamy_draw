@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 import 'dart:ui' as ui;
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:steamy_draw/editor/engine/glass_controller.dart';
@@ -11,7 +12,8 @@ import 'package:steamy_draw/editor/widgets/glass_canvas.dart';
 import 'package:steamy_draw/editor/widgets/gravity_listener.dart';
 
 /// A steamed up window on which a heart draws itself, to show what the app does.
-/// Another [photo] first shows clear, and then steams up.
+/// The heart stays when another photo comes behind it, and moves along when the
+/// window gets another size.
 class HomeGlass extends StatefulWidget {
   const HomeGlass({
     super.key,
@@ -24,131 +26,110 @@ class HomeGlass extends StatefulWidget {
   /// Stays with the owner, who may dispose it once another one is given.
   final ui.Image photo;
 
-  /// The steam on it, if it is there yet. Stays with the owner too.
-  final SteamLook? look;
+  /// The steam on it. Stays with the owner too.
+  final SteamLook look;
 
   /// How thick the steam is, 0 to 1.
   final double fog;
 
-  /// Where on the widget the heart goes, given the size of the widget.
+  /// Where on the widget the heart goes, given the size of the widget. It
+  /// depends on nothing else.
   final Rect Function(Size size) heartArea;
 
   @override
   State<HomeGlass> createState() => _HomeGlassState();
 }
 
-class _HomeGlassState extends State<HomeGlass> {
-  /// The photo on show is last. Those before it are still being covered.
-  late final List<ui.Image> _photos = [widget.photo];
-
-  @override
-  void didUpdateWidget(HomeGlass old) {
-    super.didUpdateWidget(old);
-    if (widget.photo != old.photo) _photos.add(widget.photo);
-  }
-
-  @override
-  Widget build(BuildContext context) => Stack(
-    fit: StackFit.expand,
-    children: [
-      for (final photo in _photos)
-        _Window(
-          key: ObjectKey(photo),
-          photo: photo,
-          // What is being covered stays as it is.
-          look: photo == widget.photo ? widget.look : null,
-          fog: widget.fog,
-          heartArea: widget.heartArea,
-          onCovering: () =>
-              setState(() => _photos.removeRange(0, _photos.indexOf(photo))),
-        ),
-    ],
-  );
-}
-
-class _Window extends StatefulWidget {
-  const _Window({
-    super.key,
-    required this.photo,
-    required this.look,
-    required this.fog,
-    required this.heartArea,
-    required this.onCovering,
-  });
-
-  final ui.Image photo;
-  final SteamLook? look;
-  final double fog;
-  final Rect Function(Size size) heartArea;
-
-  /// Called when nothing behind the window can be seen any more.
-  final VoidCallback onCovering;
-
-  @override
-  State<_Window> createState() => _WindowState();
-}
-
-class _WindowState extends State<_Window> with SingleTickerProviderStateMixin {
+class _HomeGlassState extends State<HomeGlass>
+    with SingleTickerProviderStateMixin {
   static const _drawingTime = Duration(milliseconds: 1600);
 
   /// Longest side of the photo here, in pixels. It is only looked at.
   static const _photoSide = 1600;
 
   GlassController? _glass;
+
+  /// What is behind the glass now, as the owner knows it.
+  ui.Image? _shownPhoto;
   SteamLook? _shownLook;
-  bool _steamed = false;
+
+  /// The window as it was before the last change of photo, fading out.
+  ui.Image? _before;
+  final GlobalKey _window = GlobalKey();
+
   late final Ticker _finger = createTicker(_drawHeart);
   List<Offset> _heart = const [];
   int _drawn = 0;
 
-  /// What the widget measured when the heart was drawn.
-  Size? _heartView;
-  Timer? _redraw;
+  /// Where the heart was put.
+  _Placing? _placing;
 
   @override
   void initState() {
     super.initState();
-    _load(widget.photo.clone());
+    _load();
   }
 
   @override
-  void didUpdateWidget(_Window old) {
+  void didUpdateWidget(HomeGlass old) {
     super.didUpdateWidget(old);
+    if (widget.photo != old.photo) _load();
     if (widget.fog != old.fog) _glass?.fog = widget.fog;
     if (widget.look != old.look) {
       // The glass may not change while the page is being built.
       SchedulerBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _steamUp();
+        if (mounted) _changeLook();
       });
     }
   }
 
   @override
   void dispose() {
-    _redraw?.cancel();
     _finger.dispose();
     _glass?.dispose();
+    _before?.dispose();
     super.dispose();
   }
 
-  Future<void> _load(ui.Image original) async {
-    final photo = await _scaledDown(original);
+  Future<void> _load() async {
+    final photo = widget.photo;
+    final small = await _scaledDown(photo.clone());
     if (GlassShaders.ready == null) await GlassShaders.load();
-    if (!mounted) return photo.dispose();
-    setState(() => _glass = GlassController(photo: photo)..fog = widget.fog);
-    // The clear photo has to be on screen before the steam can come over it.
+    // Now the window can be copied, as nothing waits to be painted.
     await SchedulerBinding.instance.endOfFrame;
-    if (mounted) _steamUp();
+    // Yet another photo may have come in the meantime.
+    if (!mounted || photo != widget.photo) return small.dispose();
+    final look = widget.look;
+    final glass = _glass;
+    setState(() {
+      if (glass == null) {
+        _glass = GlassController(photo: small)
+          ..look = look.clone()
+          ..fog = widget.fog;
+      } else {
+        _before?.dispose();
+        _before = _picture();
+        glass.changePhoto(small, look.clone());
+        if (_placing case final placing?) _moveHeart(placing.view);
+      }
+    });
+    _shownPhoto = photo;
+    _shownLook = look;
   }
 
-  void _steamUp() {
-    final glass = _glass, look = widget.look;
-    if (glass == null || look == null || _shownLook == look) return;
+  ui.Image _picture() =>
+      (_window.currentContext!.findRenderObject()! as RenderRepaintBoundary)
+          .toImageSync(pixelRatio: MediaQuery.devicePixelRatioOf(context));
+
+  void _changeLook() {
+    final look = widget.look;
+    // With another photo on its way, the steam comes with that.
+    if (look == _shownLook || widget.photo != _shownPhoto) return;
+    final glass = _glass!;
     final old = glass.look;
     glass.look = look.clone();
     old?.dispose();
     _shownLook = look;
-    if (!_steamed) setState(() => _steamed = true);
   }
 
   /// [photo] at the size it is needed in here, in place of the original.
@@ -177,16 +158,14 @@ class _WindowState extends State<_Window> with SingleTickerProviderStateMixin {
 
   void _startHeart() {
     final glass = _glass;
-    if (!mounted || glass == null || glass.marks.isNotEmpty) return;
+    if (!mounted || glass == null || _placing != null) return;
     final view = context.size!;
-    _heartView = view;
-    final area = widget.heartArea(view);
-    final corner = glass.visibleArea.topLeft;
+    final placing = _placing = _place(view);
     _heart = [
-      for (final point in heartIn(area)) corner + point / glass.viewScale,
+      for (final point in heartIn(placing.area)) placing.onPhoto(point),
     ];
     glass
-      ..brushSize = (area.shortestSide * 0.15 - 8) / 52
+      ..brushSize = (placing.area.shortestSide * 0.15 - 8) / 52
       ..startStroke(_heart.first);
     _drawn = 1;
     if (MediaQuery.disableAnimationsOf(context)) {
@@ -197,17 +176,23 @@ class _WindowState extends State<_Window> with SingleTickerProviderStateMixin {
     }
   }
 
-  /// Draws the heart anew where it belongs now that the widget got another size,
-  /// as soon as that stays.
-  void _onResized() {
-    if (!mounted || context.size == _heartView) return;
-    _heartView = context.size;
-    _finger.stop();
-    _glass!
-      ..cancelStroke()
-      ..clear();
-    _redraw?.cancel();
-    _redraw = Timer(const Duration(milliseconds: 200), _startHeart);
+  _Placing _place(Size view) => _Placing(
+    view: view,
+    photo: _glass!.photoSize,
+    area: widget.heartArea(view),
+  );
+
+  /// Keeps the heart, also one that is still being drawn, where it belongs on a
+  /// window of size [view], with the photo that is there now.
+  void _moveHeart(Size view) {
+    final from = _placing!, to = _place(view);
+    final growth = to.area.width / from.area.width;
+    Offset move(Offset point) => to.onPhoto(
+      to.area.center + (from.onView(point) - from.area.center) * growth,
+    );
+    _placing = to;
+    _heart = _heart.map(move).toList();
+    _glass!.moveDrawing(move, growth * from.scale / to.scale);
   }
 
   void _drawHeart(Duration elapsed) {
@@ -227,42 +212,78 @@ class _WindowState extends State<_Window> with SingleTickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     final glass = _glass;
+    final before = _before;
     return AnimatedOpacity(
       opacity: glass == null ? 0 : 1,
-      duration: const Duration(milliseconds: 350),
-      onEnd: widget.onCovering,
+      duration: const Duration(milliseconds: 500),
+      onEnd: _startHeart,
       child: glass == null
           ? const SizedBox.expand()
           : IgnorePointer(
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  RawImage(image: glass.photo, fit: BoxFit.cover),
-                  AnimatedOpacity(
-                    opacity: _steamed ? 1 : 0,
-                    duration: const Duration(milliseconds: 900),
-                    curve: const Interval(0.4, 1, curve: Curves.easeInOut),
-                    onEnd: _startHeart,
+                  RepaintBoundary(
+                    key: _window,
                     child: GravityListener(
                       glass: glass,
                       child: LayoutBuilder(
                         builder: (context, constraints) {
-                          if (_heartView case final view?
-                              when view != constraints.biggest) {
-                            SchedulerBinding.instance.addPostFrameCallback(
-                              (_) => _onResized(),
-                            );
+                          final view = constraints.biggest;
+                          if (_placing case final placing?
+                              when view != placing.view && !view.isEmpty) {
+                            _moveHeart(view);
                           }
-                          return GlassCanvas(glass: glass, fill: true);
+                          return GlassCanvas(
+                            key: ObjectKey(glass.photo),
+                            glass: glass,
+                            fill: true,
+                          );
                         },
                       ),
                     ),
                   ),
+                  if (before != null)
+                    TweenAnimationBuilder(
+                      key: ObjectKey(before),
+                      tween: Tween(begin: 1.0, end: 0.0),
+                      duration: const Duration(milliseconds: 450),
+                      curve: Curves.easeInOut,
+                      onEnd: () => setState(() {
+                        _before?.dispose();
+                        _before = null;
+                      }),
+                      builder: (context, opacity, _) => RawImage(
+                        image: before,
+                        fit: BoxFit.cover,
+                        opacity: AlwaysStoppedAnimation(opacity),
+                      ),
+                    ),
                 ],
               ),
             ),
     );
   }
+}
+
+/// How a photo fills a window, and where on that the heart goes.
+class _Placing {
+  _Placing({required this.view, required Size photo, required this.area})
+    : scale = max(view.width / photo.width, view.height / photo.height),
+      _photoCenter = photo.center(Offset.zero);
+
+  final Size view;
+  final Rect area;
+
+  /// Window pixels per photo pixel.
+  final double scale;
+  final Offset _photoCenter;
+
+  Offset onView(Offset point) =>
+      view.center(Offset.zero) + (point - _photoCenter) * scale;
+
+  Offset onPhoto(Offset point) =>
+      _photoCenter + (point - view.center(Offset.zero)) / scale;
 }
 
 /// A heart as a finger draws it, from the notch round and back, as large as

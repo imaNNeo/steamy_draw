@@ -19,6 +19,7 @@ import 'package:steamy_draw/editor/widgets/photo_ambience.dart';
 import 'package:steamy_draw/editor/widgets/placing_bar.dart';
 import 'package:steamy_draw/editor/widgets/settings_card.dart';
 import 'package:steamy_draw/editor/widgets/text_sheet.dart';
+import 'package:steamy_draw/editor/widgets/turn_hint.dart';
 import 'package:steamy_draw/resources.dart';
 
 /// Where the steamed up photo gets drawn on.
@@ -52,8 +53,8 @@ class _EditorPageState extends State<EditorPage> {
   /// Only the user closes the settings.
   bool _settingsOpen = true;
 
-  /// The buttons make way for a finger that is drawing. Open settings stay.
-  bool _controlsHidden = false;
+  /// The controls turn see-through for a finger that is drawing.
+  bool _controlsFaded = false;
   bool _isDrawing = false;
   Timer? _controlsTimer;
 
@@ -66,6 +67,7 @@ class _EditorPageState extends State<EditorPage> {
   @override
   void dispose() {
     _controlsTimer?.cancel();
+    TurnHint.letGo();
     _glass.dispose();
     super.dispose();
   }
@@ -138,7 +140,7 @@ class _EditorPageState extends State<EditorPage> {
       drawing
           ? const Duration(milliseconds: 150)
           : const Duration(milliseconds: 400),
-      () => setState(() => _controlsHidden = drawing),
+      () => setState(() => _controlsFaded = drawing),
     );
   }
 
@@ -223,7 +225,7 @@ class _EditorPageState extends State<EditorPage> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _MakesWay(
-          hidden: _controlsHidden,
+          faded: _controlsFaded,
           child: EditorTopBar(glass: _glass, onDone: _finish),
         ),
         Flexible(
@@ -235,8 +237,16 @@ class _EditorPageState extends State<EditorPage> {
                   ? PlacingBar(glass: _glass, onEdit: _write, onKeep: _keepText)
                   : settings!,
               child: _MakesWay(
-                hidden: _controlsHidden && !_settingsOpen,
-                child: _settings(),
+                faded: _controlsFaded,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 12,
+                  children: [
+                    Flexible(child: TurnHint(glass: _glass)),
+                    _settings(),
+                  ],
+                ),
               ),
             ),
           ),
@@ -252,19 +262,20 @@ class _EditorPageState extends State<EditorPage> {
   );
 }
 
-/// Fades [child] out and lets touches through while it is [hidden].
+/// Shows what is behind [child], and lets touches through, while it is [faded].
 class _MakesWay extends StatelessWidget {
-  const _MakesWay({required this.hidden, required this.child});
+  const _MakesWay({required this.faded, required this.child});
 
-  final bool hidden;
+  final bool faded;
   final Widget child;
 
   @override
   Widget build(BuildContext context) => IgnorePointer(
-    ignoring: hidden,
+    ignoring: faded,
     child: AnimatedOpacity(
-      opacity: hidden ? 0 : 1,
-      duration: const Duration(milliseconds: 180),
+      opacity: faded ? 0.35 : 1,
+      duration: const Duration(milliseconds: 350),
+      curve: Curves.easeInOut,
       child: child,
     ),
   );
