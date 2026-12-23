@@ -1,6 +1,7 @@
 import 'dart:math';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:steamy_draw/editor/engine/picture_image.dart';
 import 'package:steamy_draw/snow/snow_controller.dart';
@@ -96,6 +97,21 @@ class SnowPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final field = snow.picture;
     if (field == null || size.isEmpty) return;
+    if (kIsWeb) {
+      // Browsers copy a picture of a frame back from the GPU, which takes far
+      // too long. The page itself has fewer pixels there.
+      _paintSnow(canvas, size, field);
+    } else {
+      _paintSmaller(canvas, size, field);
+    }
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
+    _paintCrumbs(canvas, size);
+    canvas.restore();
+  }
+
+  /// Paints no more pixels than the phone can keep up with.
+  void _paintSmaller(Canvas canvas, Size size, ui.Image field) {
     final area = size.width * size.height;
     final scale = min(pixelRatio, sqrt(_mostPixels * snow.quality / area));
     final whole = drawImageSync(
@@ -116,10 +132,6 @@ class SnowPainter extends CustomPainter {
     );
     canvas.restore();
     whole.dispose();
-    canvas.save();
-    canvas.clipRect(Offset.zero & size);
-    _paintCrumbs(canvas, size);
-    canvas.restore();
   }
 
   void _paintSnow(Canvas canvas, Size size, ui.Image field) {

@@ -60,7 +60,8 @@ class _SnowViewState extends State<SnowView>
         behavior: HitTestBehavior.opaque,
         onPointerHover: (event) => widget.snow.lookFrom(event.localPosition),
         onPointerDown: (event) {
-          if (_pointer != null) return;
+          // Browsers may lose track of a finger, so a new one always counts.
+          if (_pointer != null) widget.snow.lift();
           _pointer = event.pointer;
           _touchedAt = event.timeStamp;
           widget.snow.touch(event.localPosition);

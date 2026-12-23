@@ -29,7 +29,7 @@ class SnowController extends ChangeNotifier {
   Listenable get frames => _frames;
 
   /// About as many cells as a phone can move about in every frame.
-  static const _cells = 190000;
+  static const _cells = kIsWeb ? 120000 : 190000;
   static const _mostUndo = 20;
 
   SnowKind _kind = SnowKind.powder;
@@ -77,7 +77,12 @@ class SnowController extends ChangeNotifier {
   /// Snows in the whole screen again.
   void snowIn({SnowKind? kind, ui.Size? size}) {
     if (size != null) {
-      if (size == _size || size.isEmpty) return;
+      // Rounding of pixels is no reason to lose a drawing.
+      if ((size.width - _size.width).abs() < 1 &&
+              (size.height - _size.height).abs() < 1 ||
+          size.isEmpty) {
+        return;
+      }
       _size = size;
       _cell = sqrt(size.width * size.height / _cells);
     }
@@ -93,7 +98,6 @@ class SnowController extends ChangeNotifier {
     );
     // The last cells may stick out, which nobody can see.
     _crumbs = SnowCrumbs(field, _kind, _random);
-    field.hasChanged = true;
     _refresh();
   }
 

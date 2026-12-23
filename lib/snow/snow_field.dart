@@ -56,14 +56,21 @@ class SnowField {
   double _noise(Float32List noise, int x, int y) =>
       noise[((y + _seed * 37) & 255) * _noiseSize + ((x + _seed * 91) & 255)];
 
-  /// The cells that may still slide: left, top, right and bottom, and for how
-  /// many more steps.
-  int _left = 0, _top = 0, _right = 0, _bottom = 0, _restless = 0;
+  /// The field is looked after in tiles, so that a crumb that lands far away
+  /// costs no more than one nearby.
+  static const _tile = 32;
+  late final int _across = (width + _tile - 1) ~/ _tile;
+  late final int _down = (height + _tile - 1) ~/ _tile;
 
-  /// Whether [pixels] are out of date.
-  bool hasChanged = true;
+  /// For how many more steps the snow in each tile may slide.
+  late final Uint8List _restless = Uint8List(_across * _down);
 
-  bool get isResting => _restless <= 0;
+  /// Which tiles [pixels] are out of date in.
+  late final Uint8List _changed = Uint8List(_across * _down);
+  bool _hasChanged = false;
+  bool get hasChanged => _hasChanged;
+
+  bool isResting = true;
 
   void _lieDown() {
     for (var y = 0; y < height; y++) {
@@ -71,7 +78,7 @@ class SnowField {
         heights[y * width + x] = _untouched(x, y);
       }
     }
-    _paint(0, 0, width, height);
+    _paintAll();
   }
 
   double _untouched(int x, int y) {
@@ -94,7 +101,7 @@ class SnowField {
     for (var i = 0; i < heights.length; i++) {
       heights[i] = min(1, heights[i] * share);
     }
-    _paint(0, 0, width, height);
+    _paintAll();
   }
 
   /// How high the snow is around a point, 0 outside of the field.
@@ -243,27 +250,36 @@ class SnowField {
   }
 
   void _stir(int left, int top, int right, int bottom) {
-    if (_restless <= 0) {
-      _left = left;
-      _top = top;
-      _right = right;
-      _bottom = bottom;
-    } else {
-      _left = min(_left, left);
-      _top = min(_top, top);
-      _right = max(_right, right);
-      _bottom = max(_bottom, bottom);
+    for (var y = top ~/ _tile; y <= (bottom - 1) ~/ _tile; y++) {
+      for (var x = left ~/ _tile; x <= (right - 1) ~/ _tile; x++) {
+        _restless[y * _across + x] = 24;
+        _changed[y * _across + x] = 1;
+      }
     }
-    _restless = 36;
-    hasChanged = true;
+    isResting = false;
+    _hasChanged = true;
   }
 
   /// Lets steep snow slide a bit, more easily down the glass than up.
   void settle() {
-    if (_restless <= 0) return;
-    _restless--;
-    final left = max(0, _left - 2), right = min(width - 1, _right + 2);
-    final top = max(0, _top - 2), bottom = min(height - 1, _bottom + 2);
+    if (isResting) return;
+    isResting = true;
+    for (var row = 0; row < _down; row++) {
+      for (var column = 0; column < _across; column++) {
+        final tile = row * _across + column;
+        if (_restless[tile] == 0) continue;
+        _restless[tile]--;
+        _changed[tile] = 1;
+        isResting = false;
+        _settleTile(column * _tile, row * _tile);
+      }
+    }
+    _hasChanged = true;
+  }
+
+  void _settleTile(int left, int top) {
+    final right = min(width - 1, left + _tile);
+    final bottom = min(height - 1, top + _tile);
     for (var y = top; y < bottom; y++) {
       for (var x = left; x < right; x++) {
         final i = y * width + x;
@@ -275,7 +291,6 @@ class SnowField {
         if (x > 0) _slide(i, i + width - 1, steep * 1.1, steep * 1.8);
       }
     }
-    hasChanged = true;
   }
 
   /// [steep] is what holds from [a] to [b] and [back] the other way around.
@@ -297,40 +312,58 @@ class SnowField {
 
   /// Brings [pixels] up to date.
   void paint() {
-    if (!hasChanged) return;
-    _paint(
-      max(0, _left - 4),
-      max(0, _top - 4),
-      min(width, _right + 4),
-      min(height, _bottom + 4),
-    );
+    if (!_hasChanged) return;
+    _hasChanged = false;
+    for (var row = 0; row < _down; row++) {
+      for (var column = 0; column < _across; column++) {
+        final tile = row * _across + column;
+        if (_changed[tile] == 0) continue;
+        _changed[tile] = 0;
+        final left = column * _tile, top = row * _tile;
+        // Sliding snow and the slopes reach into the tiles around.
+        _paint(
+          max(0, left - 2),
+          max(0, top - 2),
+          min(width, left + _tile + 2),
+          min(height, top + _tile + 2),
+        );
+      }
+    }
   }
 
   void _paint(int left, int top, int right, int bottom) {
+    final heights = this.heights, pixels = this.pixels, width = this.width;
     for (var y = top; y < bottom; y++) {
-      final above = max(0, y - 1) * width,
-          below = min(height - 1, y + 1) * width;
-      for (var x = left; x < right; x++) {
-        final across =
-            heights[y * width + min(width - 1, x + 1)] -
-            heights[y * width + max(0, x - 1)];
-        final down = heights[below + x] - heights[above + x];
-        final i = (y * width + x) * 4;
-        pixels[i] = (heights[y * width + x] * 255).round();
-        // Half the difference of two cells, so a slope of 0.5 is the most.
-        pixels[i + 1] = (128 + across * 127.5).round().clamp(0, 255);
-        pixels[i + 2] = (128 + down * 127.5).round().clamp(0, 255);
+      final row = y * width;
+      final above = y == 0 ? row : row - width;
+      final below = y == height - 1 ? row : row + width;
+      var i = (row + left) * 4;
+      for (var x = left; x < right; x++, i += 4) {
+        final before = x == 0 ? 0 : x - 1;
+        final after = x == width - 1 ? x : x + 1;
+        // Heights are 0 to 1, so nothing can get out of the range of a byte.
+        // Half the difference of two cells: a slope of 0.5 is the most.
+        pixels[i] = (heights[row + x] * 255 + 0.5).toInt();
+        pixels[i +
+            1] = (128.5 + (heights[row + after] - heights[row + before]) * 127)
+            .toInt();
+        pixels[i + 2] =
+            (128.5 + (heights[below + x] - heights[above + x]) * 127).toInt();
         pixels[i + 3] = 255;
       }
     }
-    hasChanged = false;
+  }
+
+  void _paintAll() {
+    _paint(0, 0, width, height);
+    _hasChanged = true;
   }
 
   /// All there is to bring this snow back with [restore].
   Uint16List save() {
     final saved = Uint16List(heights.length);
     for (var i = 0; i < saved.length; i++) {
-      saved[i] = (heights[i] * 65535).round();
+      saved[i] = (heights[i] * 65535 + 0.5).toInt();
     }
     return saved;
   }
@@ -339,7 +372,8 @@ class SnowField {
     for (var i = 0; i < saved.length; i++) {
       heights[i] = saved[i] / 65535;
     }
-    _restless = 0;
-    _paint(0, 0, width, height);
+    _restless.fillRange(0, _restless.length, 0);
+    isResting = true;
+    _paintAll();
   }
 }

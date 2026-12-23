@@ -36,8 +36,8 @@ out vec4 fragColor;
 // From the upper left, low enough to throw shadows.
 const vec3 kLight = vec3(-0.50, -0.62, 0.605);
 const float kNoise = 256.0;
-const int kSteps = 14;
-const int kShadowSteps = 9;
+const int kSteps = 10;
+const int kShadowSteps = 7;
 
 float tall(vec2 p) { return texture(uField, p / uSize).r; }
 
@@ -138,16 +138,16 @@ void main() {
   // Less of the sky reaches down into a groove.
   float walls = 0.0;
   float reach = uTall * 0.30;
-  walls += max(0.0, tall(q + vec2(reach, 0.0)) - z);
-  walls += max(0.0, tall(q - vec2(reach, 0.0)) - z);
-  walls += max(0.0, tall(q + vec2(0.0, reach)) - z);
-  walls += max(0.0, tall(q - vec2(0.0, reach)) - z);
-  walls += max(0.0, tall(q + vec2(reach, reach) * 0.5) - z);
-  walls += max(0.0, tall(q - vec2(reach, reach) * 0.5) - z);
-  float open = 1.0 / (1.0 + walls * 0.75);
+  walls += max(0.0, tall(q + vec2(reach, reach * 0.3)) - z);
+  walls += max(0.0, tall(q - vec2(reach, reach * 0.3)) - z);
+  walls += max(0.0, tall(q + vec2(-reach * 0.3, reach)) - z);
+  walls += max(0.0, tall(q - vec2(-reach * 0.3, reach)) - z);
+  float open = 1.0 / (1.0 + walls * 1.1);
 
   // The photo under the snow.
-  vec3 glass = uLook.w > 0.0 ? wetGlass(p) : photo(p);
+  vec3 glass = vec3(0.0);
+  // Nothing of it is seen through thick snow.
+  if (height < 0.3) glass = uLook.w > 0.0 ? wetGlass(p) : photo(p);
   glass *= mix(0.40, 1.0, lit) * mix(0.6, 1.0, open);
 
   // Slope of the snow, and of the grains on it. Where it was broken, it is
