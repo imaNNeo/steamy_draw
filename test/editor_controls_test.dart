@@ -50,13 +50,6 @@ void main() {
     await settle(tester);
   }
 
-  /// Waits until the textures that never decode here are given up on.
-  Future<void> giveUpLoading(WidgetTester tester) async {
-    for (var i = 0; i < 8; i++) {
-      await tester.pump(const Duration(seconds: 20));
-    }
-  }
-
   double shown(WidgetTester tester, [Type controls = EditorTopBar]) => tester
       .widget<AnimatedOpacity>(
         find.ancestor(
@@ -71,7 +64,6 @@ void main() {
     expect(tester.getSize(find.byType(GlassCanvas)), const Size(360, 720));
     await closeSettings(tester);
     expect(tester.getSize(find.byType(SettingsCard)), const Size(48, 48));
-    await giveUpLoading(tester);
   });
 
   testWidgets('back, undo, redo and save go from left to right', (
@@ -100,7 +92,6 @@ void main() {
     await tester.pump();
     expect(button(AppTexts.undo).onPressed, isNull);
     expect(button(AppTexts.redo).onPressed, isNotNull);
-    await giveUpLoading(tester);
   });
 
   testWidgets('the settings shrink into their button and grow back', (
@@ -108,15 +99,14 @@ void main() {
   ) async {
     await openEditor(tester);
     final card = tester.getRect(find.byType(SettingsCard));
-    expect(find.text(AppTexts.fog), findsOneWidget);
+    expect(find.byTooltip(AppTexts.writeText), findsOneWidget);
     await closeSettings(tester);
-    expect(find.text(AppTexts.fog), findsNothing);
+    expect(find.byTooltip(AppTexts.writeText), findsNothing);
     final button = tester.getRect(find.byType(SettingsCard));
     expect(button.size, const Size(48, 48));
     expect(button.bottomLeft, card.bottomLeft);
     await openSettings(tester);
     expect(tester.getRect(find.byType(SettingsCard)), card);
-    await giveUpLoading(tester);
   });
 
   testWidgets('the open settings stay while a finger draws', (tester) async {
@@ -131,8 +121,7 @@ void main() {
     await finger.up();
     await settle(tester);
     expect(shown(tester), 1);
-    expect(find.text(AppTexts.fog), findsOneWidget);
-    await giveUpLoading(tester);
+    expect(find.byTooltip(AppTexts.writeText), findsOneWidget);
   });
 
   testWidgets('closed, their button makes way as well', (tester) async {
@@ -145,8 +134,7 @@ void main() {
     await finger.up();
     await settle(tester);
     expect(shown(tester, SettingsCard), 1);
-    expect(find.text(AppTexts.fog), findsNothing);
-    await giveUpLoading(tester);
+    expect(find.byTooltip(AppTexts.writeText), findsNothing);
   });
 
   testWidgets('a tap leaves the buttons alone', (tester) async {
@@ -156,41 +144,6 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
       expect(shown(tester), 1);
     }
-    await giveUpLoading(tester);
-  });
-
-  testWidgets('the photo turns and the drawing stays', (tester) async {
-    final messenger = tester.binding.defaultBinaryMessenger;
-    for (final channel in ['method', 'accelerometer']) {
-      messenger.setMockMethodCallHandler(
-        MethodChannel('dev.fluttercommunity.plus/sensors/$channel'),
-        (_) async => null,
-      );
-    }
-    await openEditor(tester);
-    await tester.drag(find.byType(GlassCanvas), const Offset(60, 20));
-    await settle(tester);
-    GlassCanvas canvas() => tester.widget(find.byType(GlassCanvas));
-    final glass = canvas().glass;
-    expect(glass.photoSize, const Size(300, 400));
-
-    await tester.tap(find.byTooltip(AppTexts.photo));
-    await settle(tester);
-    for (final turned in const [Size(400, 300), Size(300, 400)]) {
-      await tester.tap(find.text(AppTexts.turnPhoto));
-      for (var i = 0; i < 20 && glass.photoSize != turned; i++) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 20)),
-        );
-        // Textures never decode here, so the steam is given up on.
-        await tester.pump(const Duration(seconds: 1));
-      }
-      await settle(tester);
-      expect(glass.photoSize, turned);
-      expect(glass.marks, hasLength(1));
-    }
-    expect(tester.takeException(), isNull);
-    await giveUpLoading(tester);
   });
 
   for (final size in const [
@@ -216,7 +169,6 @@ void main() {
         greaterThanOrEqualTo(top),
       );
       expectInside(find.byType(SettingsCard));
-      await giveUpLoading(tester);
     });
   }
 
@@ -240,7 +192,6 @@ void main() {
       await closeSettings(tester);
       await settle(tester);
       expect(photo(), Offset.zero & size);
-      await giveUpLoading(tester);
     });
   }
 }

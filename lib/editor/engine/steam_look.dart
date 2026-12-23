@@ -44,5 +44,9 @@ class SteamLook {
     );
   }
 
+  /// The same look for another owner.
+  SteamLook clone() =>
+      SteamLook(slug: slug, texture: texture?.clone(), style: style);
+
   void dispose() => texture?.dispose();
 }

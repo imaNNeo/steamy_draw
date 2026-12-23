@@ -97,3 +97,14 @@ Future<void> _toggleSettings(WidgetTester tester, String button) async {
     await tester.pump(const Duration(milliseconds: 100));
   }
 }
+
+/// Lets pages ask which way is down, without ever telling them.
+void muteSensors(WidgetTester tester) {
+  const sensors = 'dev.fluttercommunity.plus/sensors';
+  for (final channel in ['method', 'accelerometer']) {
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      MethodChannel('$sensors/$channel'),
+      (_) async => null,
+    );
+  }
+}

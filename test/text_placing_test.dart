@@ -13,15 +13,8 @@ import 'helpers.dart';
 void main() {
   setUpAll(loadHandwriting);
 
-  Widget penSettings(GlassController glass) => EditorSettings(
-    glass: glass,
-    tab: SettingsTab.pen,
-    onTab: (_) {},
-    onWrite: () {},
-    onTurnPhoto: () {},
-    onChangePhoto: () {},
-    steams: const SizedBox.shrink(),
-  );
+  Widget penSettings(GlassController glass) =>
+      EditorSettings(glass: glass, onWrite: () {});
 
   group('the sheet', () {
     String? written;

@@ -5,15 +5,10 @@ import 'dart:ui' as ui;
 import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:steamy_draw/data/entity/app_data_entity.dart';
-import 'package:steamy_draw/data/repository/app_repository.dart';
 import 'package:steamy_draw/editor/engine/finished_picture.dart';
 import 'package:steamy_draw/editor/engine/finger_text.dart';
 import 'package:steamy_draw/editor/engine/glass_controller.dart';
-import 'package:steamy_draw/editor/engine/glass_shaders.dart';
-import 'package:steamy_draw/editor/engine/photo_loader.dart';
 import 'package:steamy_draw/editor/engine/steam_look.dart';
-import 'package:steamy_draw/editor/engine/steam_previews.dart';
 import 'package:steamy_draw/editor/result_page.dart';
 import 'package:steamy_draw/editor/widgets/confirm_leave_dialog.dart';
 import 'package:steamy_draw/editor/widgets/editor_settings.dart';
@@ -21,31 +16,30 @@ import 'package:steamy_draw/editor/widgets/editor_top_bar.dart';
 import 'package:steamy_draw/editor/widgets/glass_canvas.dart';
 import 'package:steamy_draw/editor/widgets/gravity_listener.dart';
 import 'package:steamy_draw/editor/widgets/photo_ambience.dart';
-import 'package:steamy_draw/editor/widgets/photo_sheet.dart';
 import 'package:steamy_draw/editor/widgets/placing_bar.dart';
 import 'package:steamy_draw/editor/widgets/settings_card.dart';
-import 'package:steamy_draw/editor/widgets/steam_strip.dart';
 import 'package:steamy_draw/editor/widgets/text_sheet.dart';
 import 'package:steamy_draw/resources.dart';
 
-/// Where the photo gets steamed up and drawn on.
+/// Where the steamed up photo gets drawn on.
 class EditorPage extends StatefulWidget {
-  const EditorPage({super.key, required this.photo});
+  const EditorPage({super.key, required this.photo, this.look, this.fog = 0.6});
 
-  /// The page takes ownership and disposes it.
+  /// The page takes ownership and disposes it, like the [look].
   final ui.Image photo;
+
+  /// The steam on the photo, and how thick it is, 0 to 1.
+  final SteamLook? look;
+  final double fog;
 
   @override
   State<EditorPage> createState() => _EditorPageState();
 }
 
 class _EditorPageState extends State<EditorPage> {
-  late final GlassController _glass = GlassController(photo: widget.photo);
-  late SteamPreviews _previews = SteamPreviews(widget.photo);
-  List<Steam> _steams = const [];
-
-  /// Slug of the steam on its way. Until it is there, the old one stays.
-  String? _loadingSteam;
+  late final GlassController _glass = GlassController(photo: widget.photo)
+    ..look = widget.look
+    ..fog = widget.fog;
 
   /// What the text sheet opens with: all that was typed and is not yet left on
   /// the glass.
@@ -55,12 +49,8 @@ class _EditorPageState extends State<EditorPage> {
   /// the sheet's button must not reach what is behind it.
   bool _isWriting = false;
 
-  /// Whether another photo is on its way behind the glass.
-  bool _isChangingPhoto = false;
-
   /// Only the user closes the settings.
   bool _settingsOpen = true;
-  SettingsTab _tab = SettingsTab.steam;
 
   /// The buttons make way for a finger that is drawing. Open settings stay.
   bool _controlsHidden = false;
@@ -71,95 +61,13 @@ class _EditorPageState extends State<EditorPage> {
   void initState() {
     super.initState();
     _glass.addListener(_onGlassChanged);
-    _loadSteams();
   }
 
   @override
   void dispose() {
     _controlsTimer?.cancel();
-    _previews.dispose();
     _glass.dispose();
     super.dispose();
-  }
-
-  Future<void> _loadSteams() async {
-    final appData = await AppRepository().getAppData();
-    if (GlassShaders.ready == null) await GlassShaders.load();
-    if (!mounted) return;
-    setState(() => _steams = appData.steams);
-    await _selectSteam(_steams.first);
-    await _preparePreviews();
-  }
-
-  /// Those that show first should be there when the settings open.
-  Future<void> _preparePreviews() async {
-    final previews = _previews;
-    for (final steam in _steams.take(6)) {
-      if (!mounted || previews != _previews) return;
-      await previews.of(steam);
-    }
-  }
-
-  Future<void> _selectSteam(Steam steam) async {
-    if (steam.slug == _glass.look?.slug) {
-      setState(() => _loadingSteam = null);
-      return;
-    }
-    setState(() => _loadingSteam = steam.slug);
-    try {
-      final look = await SteamLook.load(
-        steam,
-        landscape: _glass.photoSize.width >= _glass.photoSize.height,
-      );
-      // A later tap may have won while this one was loading.
-      if (!mounted || _loadingSteam != steam.slug) {
-        look.dispose();
-        return;
-      }
-      final previous = _glass.look;
-      setState(() {
-        _glass.look = look;
-        _loadingSteam = null;
-      });
-      previous?.dispose();
-    } catch (_) {
-      if (!mounted || _loadingSteam != steam.slug) return;
-      setState(() => _loadingSteam = null);
-      _showMessage(AppTexts.steamLoadFailed);
-    }
-  }
-
-  Future<void> _turnPhoto() => _changePhoto(() => turnPhoto(_glass.photo));
-
-  Future<void> _choosePhoto() => _changePhoto(() => choosePhoto(context));
-
-  /// Puts another photo behind the glass. The drawing and the steam stay.
-  Future<void> _changePhoto(Future<ui.Image?> Function() getPhoto) async {
-    if (_isChangingPhoto) return;
-    setState(() => _isChangingPhoto = true);
-    ui.Image? photo;
-    try {
-      photo = await getPhoto();
-      if (photo == null || !mounted) return;
-      final slug = _loadingSteam ?? _glass.look?.slug;
-      final steam = _steams.where((steam) => steam.slug == slug).firstOrNull;
-      final look = steam == null
-          ? null
-          : await SteamLook.load(steam, landscape: photo.width >= photo.height);
-      if (!mounted) return look?.dispose();
-      final previews = _previews;
-      _previews = SteamPreviews(photo);
-      _loadingSteam = null;
-      _glass.changePhoto(photo, look: look);
-      photo = null; // It is the glass's now.
-      previews.dispose();
-      _preparePreviews();
-    } catch (_) {
-      if (mounted) _showMessage(AppTexts.imageLoadFailed);
-    } finally {
-      photo?.dispose();
-      if (mounted) setState(() => _isChangingPhoto = false);
-    }
   }
 
   Future<void> _write() async {
@@ -217,14 +125,6 @@ class _EditorPageState extends State<EditorPage> {
     if (leave && mounted) Navigator.of(context).pop();
   }
 
-  void _showMessage(String text) {
-    ScaffoldMessenger.of(context)
-      ..clearSnackBars()
-      ..showSnackBar(
-        SnackBar(content: Text(text, textDirection: TextDirection.rtl)),
-      );
-  }
-
   void _toggleSettings() => setState(() => _settingsOpen = !_settingsOpen);
 
   /// Nothing may be in the way of a finger that draws. Taps and the start of a
@@ -257,8 +157,7 @@ class _EditorPageState extends State<EditorPage> {
               duration: const Duration(milliseconds: 240),
               curve: Curves.easeOutCubic,
               padding: _besideSettings(),
-              // Another photo starts out in full.
-              child: GlassCanvas(key: ObjectKey(_glass.photo), glass: _glass),
+              child: GlassCanvas(glass: _glass),
             ),
           ),
           // Painted apart from the glass, which changes in every frame.
@@ -283,7 +182,7 @@ class _EditorPageState extends State<EditorPage> {
             child: child!,
           ),
           child: AbsorbPointer(
-            absorbing: _isWriting || _isChangingPhoto,
+            absorbing: _isWriting,
             // Back is at the left and what comes next at the right, although
             // the texts are Persian.
             child: Directionality(
@@ -349,21 +248,7 @@ class _EditorPageState extends State<EditorPage> {
   Widget _settings() => SettingsCard(
     open: _settingsOpen,
     onToggle: _toggleSettings,
-    child: EditorSettings(
-      glass: _glass,
-      tab: _tab,
-      onTab: (tab) => setState(() => _tab = tab),
-      onWrite: _write,
-      onTurnPhoto: _turnPhoto,
-      onChangePhoto: _choosePhoto,
-      steams: SteamStrip(
-        steams: _steams,
-        selected: _glass.look?.slug,
-        loading: _loadingSteam,
-        previews: _previews,
-        onSelected: _selectSteam,
-      ),
-    ),
+    child: EditorSettings(glass: _glass, onWrite: _write),
   );
 }
 

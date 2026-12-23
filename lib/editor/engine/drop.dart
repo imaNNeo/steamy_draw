@@ -21,20 +21,6 @@ class Drop {
        trail = [start],
        _sizes = [radius * _smallest];
 
-  /// [other] as it is on a photo where its places are [place], and [scale]
-  /// times as large. It runs on from there by itself.
-  Drop.moved(Drop other, Offset Function(Offset) place, double scale)
-    : radius = other.radius * scale,
-      phase = other.phase,
-      trail = [for (final point in other.trail) place(point)],
-      _sizes = [for (final size in other._sizes) size * scale],
-      _distance = other._distance * scale,
-      _left = other._left * scale,
-      _age = other._age,
-      _head = place(other._head),
-      _velocity = other._velocity * scale,
-      _heading = other._heading;
-
   /// Seconds it takes for a new bead to gather its water.
   static const _growing = 0.35;
 

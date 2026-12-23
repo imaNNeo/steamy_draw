@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:steamy_draw/editor/widgets/glass_canvas.dart';
+import 'package:steamy_draw/editor/widgets/steam_tile.dart';
 import 'package:steamy_draw/main.dart' as app;
 import 'package:steamy_draw/resources.dart';
 
@@ -65,6 +66,9 @@ void main() {
       await tap(find.text(AppTexts.start), 3000);
       await tap(find.bySemanticsLabel(RegExp('${AppTexts.samplePhoto} Cafe')));
       await shot('$name-2-choose');
+      await tap(find.byIcon(Icons.arrow_forward), 2000);
+      await tap(find.byType(SteamTile).at(1), 2000);
+      await shot('$name-2-steam');
       await tap(find.text(AppTexts.letsGo), 5000);
       await drawHeart();
       await shot('$name-3-draw');
@@ -82,7 +86,8 @@ void main() {
       await shot('$name-7-save');
       await tap(find.text(AppTexts.makeAnother), 2000);
       await tap(find.text(AppTexts.discard), 2000);
-      await tap(find.byType(BackButton), 2000);
+      await tap(find.byTooltip(AppTexts.previous));
+      await tap(find.byTooltip(AppTexts.previous), 2000);
     }
   }, semanticsEnabled: true);
 }

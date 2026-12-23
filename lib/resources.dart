@@ -7,6 +7,9 @@ class AppTexts {
   static const String start = 'شروع';
 
   static const String choosePhotoTitle = 'روی کدام عکس؟';
+  static const String chooseSteamTitle = 'با کدام بخار؟';
+  static const String next = 'بعدی';
+  static const String previous = 'قبلی';
   static const String letsGo = 'بزن بریم';
   static const String gallery = 'گالری';
   static const String orSample = 'یا با یکی از این‌ها امتحان کن';
@@ -20,11 +23,8 @@ class AppTexts {
   static const String settings = 'تنظیمات';
   static const String hideSettings = 'پنهان کردن تنظیمات';
   static const String steam = 'بخار';
-  static const String pen = 'قلم';
   static const String text = 'متن';
-  static const String photo = 'عکس';
   static const String turnPhoto = 'چرخاندن';
-  static const String changePhoto = 'عوض کردن';
   static const String steamLoadFailed =
       'این بخار باز نشد. اینترنت را بررسی کنید و دوباره تلاش کنید.';
   static const String steamLoading = 'در حال باز شدن';

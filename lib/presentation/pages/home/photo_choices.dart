@@ -21,7 +21,6 @@ class PhotoChoices extends StatelessWidget {
     required this.samples,
     required this.onSource,
     required this.onSample,
-    this.canSelect = false,
     this.selected,
     this.failed = false,
   });
@@ -29,9 +28,6 @@ class PhotoChoices extends StatelessWidget {
   final List<Background> samples;
   final ValueChanged<ImageSource> onSource;
   final ValueChanged<Background> onSample;
-
-  /// Whether a choice stays selected here, instead of being used at once.
-  final bool canSelect;
 
   /// The [ImageSource] or the [Background] that is chosen now.
   final Object? selected;
@@ -93,17 +89,15 @@ class PhotoChoices extends StatelessWidget {
       : BorderSide.none;
 
   Widget _source(ImageSource source, IconData icon, String label) {
-    // Where the choice is used at once, the gallery is the main way to go on.
-    final isMain = !canSelect && source == ImageSource.gallery;
     return Expanded(
       child: Semantics(
-        selected: canSelect ? selected == source : null,
+        selected: selected == source,
         child: FilledButton(
           style: FilledButton.styleFrom(
             minimumSize: const Size(0, 80),
             padding: const EdgeInsets.all(8),
-            backgroundColor: isMain ? null : AppColors.raised,
-            foregroundColor: isMain ? null : Colors.white,
+            backgroundColor: AppColors.raised,
+            foregroundColor: Colors.white,
             side: _edge(source),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(24),
@@ -125,7 +119,7 @@ class PhotoChoices extends StatelessWidget {
 
   Widget _sample(Background sample) => Semantics(
     button: true,
-    selected: canSelect ? selected == sample : null,
+    selected: selected == sample,
     label: '${AppTexts.samplePhoto} ${sample.name}',
     child: Material(
       color: AppColors.raised,

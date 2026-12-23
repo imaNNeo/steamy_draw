@@ -4,7 +4,6 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:steamy_draw/data/entity/app_data_entity.dart';
 import 'package:steamy_draw/editor/engine/glass_controller.dart';
 import 'package:steamy_draw/editor/engine/glass_shaders.dart';
 import 'package:steamy_draw/editor/engine/steam_look.dart';
@@ -17,14 +16,16 @@ class HomeGlass extends StatefulWidget {
   const HomeGlass({
     super.key,
     required this.photo,
-    required this.steam,
+    required this.look,
     required this.fog,
     required this.heartArea,
   });
 
   /// Stays with the owner, who may dispose it once another one is given.
   final ui.Image photo;
-  final Steam steam;
+
+  /// The steam on it, if it is there yet. Stays with the owner too.
+  final SteamLook? look;
 
   /// How thick the steam is, 0 to 1.
   final double fog;
@@ -54,7 +55,8 @@ class _HomeGlassState extends State<HomeGlass> {
         _Window(
           key: ObjectKey(photo),
           photo: photo,
-          steam: widget.steam,
+          // What is being covered stays as it is.
+          look: photo == widget.photo ? widget.look : null,
           fog: widget.fog,
           heartArea: widget.heartArea,
           onCovering: () =>
@@ -68,14 +70,14 @@ class _Window extends StatefulWidget {
   const _Window({
     super.key,
     required this.photo,
-    required this.steam,
+    required this.look,
     required this.fog,
     required this.heartArea,
     required this.onCovering,
   });
 
   final ui.Image photo;
-  final Steam steam;
+  final SteamLook? look;
   final double fog;
   final Rect Function(Size size) heartArea;
 
@@ -93,6 +95,7 @@ class _WindowState extends State<_Window> with SingleTickerProviderStateMixin {
   static const _photoSide = 1600;
 
   GlassController? _glass;
+  SteamLook? _shownLook;
   bool _steamed = false;
   late final Ticker _finger = createTicker(_drawHeart);
   List<Offset> _heart = const [];
@@ -112,6 +115,12 @@ class _WindowState extends State<_Window> with SingleTickerProviderStateMixin {
   void didUpdateWidget(_Window old) {
     super.didUpdateWidget(old);
     if (widget.fog != old.fog) _glass?.fog = widget.fog;
+    if (widget.look != old.look) {
+      // The glass may not change while the page is being built.
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _steamUp();
+      });
+    }
   }
 
   @override
@@ -126,21 +135,20 @@ class _WindowState extends State<_Window> with SingleTickerProviderStateMixin {
     final photo = await _scaledDown(original);
     if (GlassShaders.ready == null) await GlassShaders.load();
     if (!mounted) return photo.dispose();
-    final glass = GlassController(photo: photo)..fog = widget.fog;
-    setState(() => _glass = glass);
-    try {
-      final look = await SteamLook.load(
-        widget.steam,
-        landscape: photo.width >= photo.height,
-      );
-      if (!mounted) return look.dispose();
-      glass.look = look;
-    } catch (_) {
-      return; // The photo shows without steam.
-    }
+    setState(() => _glass = GlassController(photo: photo)..fog = widget.fog);
     // The clear photo has to be on screen before the steam can come over it.
     await SchedulerBinding.instance.endOfFrame;
-    if (mounted) setState(() => _steamed = true);
+    if (mounted) _steamUp();
+  }
+
+  void _steamUp() {
+    final glass = _glass, look = widget.look;
+    if (glass == null || look == null || _shownLook == look) return;
+    final old = glass.look;
+    glass.look = look.clone();
+    old?.dispose();
+    _shownLook = look;
+    if (!_steamed) setState(() => _steamed = true);
   }
 
   /// [photo] at the size it is needed in here, in place of the original.

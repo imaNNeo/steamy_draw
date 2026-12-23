@@ -1,13 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' show ImageByteFormat;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:steamy_draw/data/urls.dart';
-import 'package:steamy_draw/editor/editor_page.dart';
+import 'package:steamy_draw/presentation/pages/home/home_page.dart';
 import 'package:steamy_draw/editor/engine/glass_shaders.dart';
 import 'package:steamy_draw/editor/widgets/steam_strip.dart';
 import 'package:steamy_draw/editor/widgets/steam_tile.dart';
@@ -23,10 +24,19 @@ void main() {
     rootBundle.clear();
   });
 
-  /// Opens the editor with a plain steam in use, one whose picture is missing
+  /// Opens the choice of a steam with a plain one in use, one whose picture is missing
   /// and one whose picture never comes.
-  Future<void> openEditor(WidgetTester tester) async {
+  Future<void> openSteams(WidgetTester tester) async {
+    muteSensors(tester);
     final content = jsonEncode({
+      'default_backgrounds': [
+        {
+          'slug': 'photo',
+          'name': 'photo',
+          'image': 'photo.png',
+          'thumbnail': 'photo.png',
+        },
+      ],
       'steams': [
         {'slug': 'plain', 'name': 'plain'},
         {'slug': 'other', 'name': 'other'},
@@ -34,6 +44,12 @@ void main() {
         {'slug': 'hanging', 'name': 'hanging', 'portrait': 'hanging.jpg'},
       ],
     });
+    // Upright, like the pictures of the steams.
+    final photo = (await tester.runAsync(() async {
+      final image = await solidImage(300, 400, const Color(0xFF336699));
+      final bytes = await image.toByteData(format: ImageByteFormat.png);
+      return bytes!.buffer.asUint8List();
+    }))!;
     tester.binding.defaultBinaryMessenger.setMockMessageHandler(
       'flutter/assets',
       (message) async {
@@ -42,26 +58,37 @@ void main() {
         final file = File('${Platform.environment['UNIT_TEST_ASSETS']}/$key');
         final bytes = key == Urls.appDataPath
             ? utf8.encode(content)
+            : key == 'photo.png'
+            ? photo
             : file.existsSync()
             ? file.readAsBytesSync()
             : null;
         return bytes == null ? null : ByteData.sublistView(bytes);
       },
     );
-    final photo = await tester.runAsync(
-      () => solidImage(400, 300, const Color(0xFF336699)),
-    );
     await tester.pumpWidget(
       MaterialApp(
         locale: const Locale('fa'),
         supportedLocales: const [Locale('fa')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
-        home: EditorPage(photo: photo!),
+        home: const HomePage(),
       ),
     );
-    for (var i = 0; i < 5; i++) {
-      await tester.pump(const Duration(milliseconds: 100));
+    Future<void> settle() async {
+      for (var i = 0; i < 10; i++) {
+        // Pictures only decode outside of the fake time of the test.
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+      }
     }
+
+    await settle();
+    await tester.tap(find.text(AppTexts.start));
+    await settle();
+    await tester.tap(find.byIcon(Icons.arrow_forward));
+    await settle();
   }
 
   Future<void> choose(WidgetTester tester, String slug) async {
@@ -76,7 +103,7 @@ void main() {
   testWidgets('the old steam stays marked until the new one arrives', (
     tester,
   ) async {
-    await openEditor(tester);
+    await openSteams(tester);
     expect(strip(tester).selected, 'plain');
     await choose(tester, 'hanging');
     expect(strip(tester).selected, 'plain');
@@ -91,7 +118,7 @@ void main() {
   });
 
   testWidgets('choosing something else gives up waiting', (tester) async {
-    await openEditor(tester);
+    await openSteams(tester);
     for (final slug in ['plain', 'other']) {
       await choose(tester, 'hanging');
       await choose(tester, slug);
@@ -103,7 +130,7 @@ void main() {
   });
 
   testWidgets('failure messages do not queue up', (tester) async {
-    await openEditor(tester);
+    await openSteams(tester);
     for (var i = 0; i < 4; i++) {
       await choose(tester, 'missing');
     }
@@ -121,7 +148,7 @@ void main() {
     addTearDown(tester.view.reset);
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(280, 640);
-    await openEditor(tester);
+    await openSteams(tester);
     await tester.pump(const Duration(seconds: 20));
     await tester.drag(find.byType(SteamStrip), const Offset(300, 0));
     await tester.pump(const Duration(seconds: 1));
