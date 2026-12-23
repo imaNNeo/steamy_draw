@@ -1,16 +1,56 @@
-# steamy_draw
+# Foggy Draw (بخار روی عکس)
 
-Steamy Draw
+Put steam on a photo, draw on it with your finger, and watch the water run down.
 
-## Getting Started
+## Run it
 
-This project is a starting point for a Flutter application.
+Needs Flutter 3.47 or newer.
 
-A few resources to get you started if this is your first Flutter project:
+```sh
+flutter run                # phone
+flutter run -d chrome      # web
+flutter test
+flutter test --enable-impeller test/glass_renderer_test.dart   # as Android paints
+```
 
-- [Lab: Write your first Flutter app](https://flutter.dev/docs/get-started/codelab)
-- [Cookbook: Useful Flutter samples](https://flutter.dev/docs/cookbook)
+## How it is laid out
 
-For help getting started with Flutter, view our
-[online documentation](https://flutter.dev/docs), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+- `lib/editor/engine`: the glass. `GlassController` holds the state,
+  `paintGlass` paints it for both the screen and the saved picture. Geometry is
+  in photo pixels everywhere. `SteamStyle` holds the numbers that make one steam
+  differ from another. `GlassLayers` keeps two pictures: the untouched steam
+  (`shaders/steam.frag`) and a `WipeMask` of what was wiped. `shaders/glass.frag`
+  puts them together and draws the ragged wet borders.
+  Typed text is laid out by `FingerText` and traced into a `TextShape`, so that
+  letters are ordinary marks.
+- `lib/editor/widgets`: the canvas and its controls.
+- `lib/editor/sharing`: saving and sharing the finished picture. `PictureOutlet`
+  hides the difference between a phone and a browser.
+- `lib/data`: built-in pictures and steam looks, from `statics/app_data.json`.
+  The file ships inside the app, and new entries on the `master` branch reach
+  installed apps without a release.
+
+## Adding a steam
+
+Add an entry to `steams` in `statics/app_data.json`. Only `slug` is required;
+give it a Persian `name` too. `landscape` and `portrait` are pictures of water on
+glass (one of them is enough, none is plain fog), and `style` holds the numbers
+explained in `SteamStyle`. Keep existing slugs: a server entry with the slug of a
+bundled steam is ignored. `tool/make_steam_textures.py` draws the textures that
+are not photos.
+
+## Handwriting font
+
+[Mikhak](https://github.com/aminabedi68/Mikhak) in `assets/fonts` is a single
+weight of a variable font under the SIL Open Font License, see
+`assets/licenses`.
+
+`tool/make_handwriting_font.py` makes it from the original, cut down to the
+characters listed in `WritableText`. Letters that the original lacks (Turkish ğ
+and ş, Azeri ə and Kurdish ẍ) are put together from its own parts. To add a letter, change the list and run the script again.
+
+## Release signing
+
+Create `android/key.properties` (never committed) with `keyAlias`,
+`keyPassword`, `storeFile` and `storePassword`. Without it, release builds are
+signed with debug keys and cannot update the store app.
