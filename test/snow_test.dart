@@ -1,0 +1,129 @@
+import 'dart:math';
+import 'dart:ui';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:steamy_draw/snow/snow_controller.dart';
+import 'package:steamy_draw/snow/snow_crumbs.dart';
+import 'package:steamy_draw/snow/snow_field.dart';
+import 'package:steamy_draw/snow/snow_kind.dart';
+import 'package:steamy_draw/snow/snow_painter.dart';
+import 'package:steamy_draw/snow/sound/snow_crunch.dart';
+
+import 'helpers.dart';
+
+void main() {
+  for (final kind in SnowKind.values) {
+    test('A finger clears ${kind.name} and piles it up beside', () {
+      final field = SnowField(120, 120, kind);
+      final before = field.at(60, 42);
+      expect(field.wipe(20, 60, 100, 60, 14), greaterThan(0));
+      while (!field.isResting) {
+        field.settle();
+      }
+      var bare = 0.0;
+      for (var x = 30; x < 90; x++) {
+        bare += field.at(x + 0.0, 60) / 60;
+      }
+      expect(bare, lessThan(0.03));
+      expect(field.at(60, 42), greaterThan(before));
+      expect(field.heights.every((h) => h >= 0 && h <= 1), isTrue);
+    });
+  }
+
+  test('Saved snow comes back', () {
+    final field = SnowField(60, 60, SnowKind.wet);
+    final before = field.heights.toList(), saved = field.save();
+    field
+      ..wipe(10, 10, 50, 50, 8)
+      ..restore(saved);
+    for (var i = 0; i < before.length; i++) {
+      expect(field.heights[i], closeTo(before[i], 1e-4));
+    }
+  });
+
+  test('Whatever falls is gone in the end', () {
+    final random = Random(1);
+    final field = SnowField(200, 300, SnowKind.wet);
+    final crumbs = SnowCrumbs(field, SnowKind.wet, random);
+    for (var x = 40.0; x < 160; x += 4) {
+      final loose = field.wipe(x - 4, 100, x, 100, 14);
+      crumbs.fly(x, 100, 300, 0, 14, loose);
+    }
+    expect(crumbs.all, isNotEmpty);
+    for (var i = 0; i < 700; i++) {
+      crumbs.move(1 / 60);
+    }
+    expect(crumbs.all, isEmpty);
+  });
+
+  test('Undo takes back one line', () {
+    final snow = SnowController(random: Random(1))
+      ..snowIn(kind: SnowKind.powder, size: const Size(300, 600));
+    expect(snow.canUndo, isFalse);
+    snow
+      ..touch(const Offset(50, 300))
+      ..wipe(const Offset(250, 300), 0.1)
+      ..lift();
+    expect(snow.canUndo, isTrue);
+    snow.undo();
+    expect(snow.canUndo, isFalse);
+    snow.dispose();
+  });
+
+  test('The crunch is neither silent nor cut off', () {
+    for (final kind in SnowKind.values) {
+      final crunch = makeCrunch(kind, 8000);
+      final loudest = crunch.map((v) => v.abs()).reduce(max);
+      expect(loudest, inExclusiveRange(0.1, 1.45));
+    }
+  });
+
+  testWidgets('A wiped line shows the photo, the rest is white', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      const size = Size(300, 600);
+      final tools = await SnowTools.load();
+      final photo = await SnowyPhoto.of(
+        await solidImage(300, 600, const Color(0xFFC00000)),
+      );
+      for (final kind in [SnowKind.powder, SnowKind.wet]) {
+        final snow = SnowController(random: Random(1))
+          ..snowIn(kind: kind, size: size)
+          ..touch(const Offset(40, 300));
+        for (var x = 50.0; x <= 260; x += 10) {
+          snow.wipe(Offset(x, 300), 0.016);
+        }
+        snow.tick(0.016);
+        while (snow.picture == null) {
+          await Future<void>.delayed(const Duration(milliseconds: 5));
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        final image = await drawnImage(
+          300,
+          600,
+          (canvas) => SnowPainter(
+            snow: snow,
+            photo: photo,
+            tools: tools,
+            pixelRatio: 1,
+          ).paint(canvas, size),
+        );
+        final white = await pixelAt(image, 150, 100);
+        expect(white.g, greaterThan(0.6), reason: '$kind');
+        // Not a single spot: there may be a drop of water or a trace of snow.
+        var red = 0.0, green = 0.0;
+        for (var x = 100; x < 200; x += 5) {
+          final wiped = await pixelAt(image, x, 303);
+          red += wiped.r / 20;
+          green += wiped.g / 20;
+        }
+        expect(red, greaterThan(0.25), reason: '$kind');
+        expect(green, lessThan(0.2), reason: '$kind');
+        snow.dispose();
+      }
+      photo.dispose();
+      tools.dispose();
+    });
+  });
+}
