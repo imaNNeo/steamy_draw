@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:steamy_draw/data/repository/app_repository.dart';
 import 'package:steamy_draw/data/urls.dart';
 import 'package:steamy_draw/presentation/pages/home/home_page.dart';
 import 'package:steamy_draw/editor/engine/glass_shaders.dart';
@@ -120,6 +121,20 @@ void main() {
     expect(strip(tester).loading, isNull);
     expect(find.text(AppTexts.steamLoadFailed), findsOneWidget);
     expect(find.byIcon(Icons.cloud_off), findsWidgets);
+  });
+
+  testWidgets('a new one has a badge until it was on the glass', (
+    tester,
+  ) async {
+    await openSteams(tester);
+    expect(strip(tester).newOnes, containsAll(['other', 'snow-wet']));
+    await choose(tester, 'missing');
+    await choose(tester, 'other');
+    expect(strip(tester).newOnes, isNot(contains('other')));
+    // It never got there.
+    expect(strip(tester).newOnes, contains('missing'));
+    expect(await AppRepository().getTried(), {'other'});
+    await tester.pump(const Duration(seconds: 20));
   });
 
   testWidgets('choosing something else gives up waiting', (tester) async {

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 import 'dart:ui' as ui;
 
@@ -62,6 +63,9 @@ class _HomePageState extends State<HomePage>
   SteamLook? _look;
   Steam? _comingSteam;
 
+  /// The slugs of the steams that were on the glass, now or before.
+  Set<String> _tried = const {};
+
   /// Thin enough to see which photo it is.
   double _fog = 0.4;
   SteamPreviews? _previews;
@@ -85,8 +89,12 @@ class _HomePageState extends State<HomePage>
 
   Future<void> _loadAppData() async {
     final appData = await AppRepository().getAppData();
+    final tried = await AppRepository().getTried();
     if (!mounted) return;
-    setState(() => _appData = appData);
+    setState(() {
+      _appData = appData;
+      _tried = tried;
+    });
     // This one comes with the app, so that it is there at once and also without
     // a connection.
     final first = appData.defaultBackgrounds
@@ -182,7 +190,9 @@ class _HomePageState extends State<HomePage>
         _look = look;
         _steam = steam;
         _comingSteam = null;
+        _tried = {..._tried, steam.slug};
       });
+      unawaited(AppRepository().saveTried(_tried));
     } catch (_) {
       if (!mounted || !isWanted()) return;
       setState(() => _comingSteam = null);
@@ -415,6 +425,7 @@ class _HomePageState extends State<HomePage>
         if (_previews case final previews?)
           SteamStrip(
             steams: _appData?.choices ?? const [],
+            newOnes: _appData?.newChoices(tried: _tried) ?? const {},
             selected: _look?.slug,
             loading: _comingSteam?.slug,
             previews: previews,

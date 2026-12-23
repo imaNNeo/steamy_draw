@@ -58,6 +58,17 @@ class AppDataEntity {
     ...steams.skip(1),
   ];
 
+  /// The steams of 2.0.1, the version that people know.
+  static const _known = {'steam1', 'steam2', 'steam3'};
+
+  /// The slugs of the [choices] that people don't know from the old app, and
+  /// that are not among the [tried] ones.
+  Set<String> newChoices({required Set<String> tried}) => {
+    for (final choice in choices)
+      if (!_known.contains(choice.slug) && !tried.contains(choice.slug))
+        choice.slug,
+  };
+
   /// This content plus whatever [extra] has under a slug we don't have yet.
   AppDataEntity mergedWith(AppDataEntity extra) {
     final backgroundSlugs = {for (final b in defaultBackgrounds) b.slug};

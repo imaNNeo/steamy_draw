@@ -30,6 +30,7 @@ class AppTexts {
   static const String steamLoadFailed =
       'این بخار باز نشد. اینترنت را بررسی کنید و دوباره تلاش کنید.';
   static const String steamLoading = 'در حال باز شدن';
+  static const String isNew = 'جدید';
   static const String fog = 'غلظت بخار';
   static const String snowDepth = 'عمق برف';
 
