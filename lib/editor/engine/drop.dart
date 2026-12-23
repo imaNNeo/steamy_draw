@@ -1,12 +1,24 @@
 import 'dart:math';
 import 'dart:ui';
 
+/// Water on the glass, as far as it takes to paint it.
+abstract interface class Bead {
+  Offset get head;
+
+  /// Unit vector that the bead hangs down in.
+  Offset get heading;
+
+  /// Size of the bead when it has all its water, and its size now.
+  double get radius;
+  double get size;
+}
+
 /// A bead of water and the clear trail it leaves behind.
 ///
 /// It never stops halfway: it gathers, sets off gently, wanders down at an ever
 /// so slightly changing pace, and loses water to its trail until nothing is
 /// left of it or it has run off the photo.
-class Drop {
+class Drop implements Bead {
   /// [phase] sets how it wanders, [delay] how many seconds from now it comes.
   Drop({
     required Offset start,
@@ -47,7 +59,7 @@ class Drop {
   /// The last share of its way, on which a drop dries up.
   static const _drying = 0.22;
 
-  /// Size of the bead when it has all its water.
+  @override
   final double radius;
   final double phase;
 
@@ -64,9 +76,10 @@ class Drop {
   Offset _velocity = Offset.zero;
   Offset _heading = const Offset(0, 1);
 
+  @override
   Offset get head => _head;
 
-  /// Unit vector that the bead hangs down in.
+  @override
   Offset get heading => _heading;
 
   bool get isVisible => _age > 0 && size > 0;
@@ -74,7 +87,7 @@ class Drop {
   /// Whether it still changes.
   bool get isRunning => _left > 0;
 
-  /// Size of the bead now.
+  @override
   double get size {
     final gathered = _eased(_age / _growing);
     final left = _left / _distance;

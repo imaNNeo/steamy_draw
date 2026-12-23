@@ -189,4 +189,15 @@ void main() {
       );
     }
   });
+
+  test('all but the steams of the old app are new until tried', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final appData = await BundledDataSource().getAppData();
+    final fresh = appData.newChoices(tried: {'snow-icy', 'frost'});
+    expect(fresh, containsAll(['snow-powder', 'snow-wet', 'breath']));
+    expect(
+      fresh.intersection({'steam1', 'steam2', 'steam3', 'snow-icy', 'frost'}),
+      isEmpty,
+    );
+  });
 }

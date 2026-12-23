@@ -8,6 +8,7 @@ import 'package:steamy_draw/editor/engine/finger_text.dart';
 import 'package:steamy_draw/editor/engine/glass_backdrop.dart';
 import 'package:steamy_draw/editor/engine/glass_mark.dart';
 import 'package:steamy_draw/editor/engine/steam_look.dart';
+import 'package:steamy_draw/snow/snow_layer.dart';
 
 /// Tells that something moved on the glass, which happens in every frame.
 class Movement extends ChangeNotifier {
@@ -16,11 +17,17 @@ class Movement extends ChangeNotifier {
 
 /// The state of one steamy photo: what is drawn on it and what is running down.
 class GlassController extends ChangeNotifier {
-  GlassController({required this._photo, Random? random})
-    : _random = random ?? Random();
+  GlassController({
+    required this._photo,
+    Random? random,
+    this._isTouched = true,
+  }) : _random = random ?? Random();
 
   ui.Image _photo;
   final Random _random;
+
+  /// Whether it is a finger that draws, which then feels the snow.
+  final bool _isTouched;
 
   /// Tells of the finger moving on and the water running. Only the glass needs
   /// to know, so the buttons and sliders are left alone meanwhile.
@@ -59,14 +66,54 @@ class GlassController extends ChangeNotifier {
   set look(SteamLook? value) {
     final old = _backdrop;
     _look = value;
-    _backdrop = value == null ? null : GlassBackdrop(photo: photo, look: value);
+    _backdrop = value == null || value.snow != null
+        ? null
+        : GlassBackdrop(photo: photo, look: value);
     if (old != null) _backdrop?.takeWaterFrom(old);
     old?.dispose();
+    _forgetSnow();
     notifyListeners();
   }
 
   /// The steam of [look] over [photo], before anything is wiped.
   GlassBackdrop? get backdrop => _backdrop;
+
+  /// The snow in place of steam, for a [look] that has it. All that is drawn is
+  /// in it, however it came there.
+  SnowLayer? get snow => _snow ??= _makeSnow();
+  SnowLayer? _snow;
+
+  SnowLayer? _makeSnow() {
+    final look = _look?.snow;
+    if (look == null) return null;
+    final snow = SnowLayer(
+      photo: photo,
+      look: look,
+      thickness: _fog,
+      random: _random,
+      onPicture: movement._happened,
+    )..flow = _flow;
+    for (final marks in _startedOver) {
+      marks.forEach(snow.repeat);
+      snow.snowIn();
+    }
+    for (final mark in _marks) {
+      snow.repeat(mark, isGoingOn: mark == _activeStroke);
+    }
+    return snow;
+  }
+
+  /// The next one who asks gets it made anew. What was undone is not in it.
+  void _forgetSnow() {
+    if (_look?.snow != null) _undone.clear();
+    _snow?.dispose();
+    _snow = null;
+  }
+
+  void _forgetUndone() {
+    _undone.clear();
+    _snow?.forgetUndone();
+  }
 
   /// Puts another [photo] with its [look] behind the glass. What is on the glass
   /// can come along with [moveDrawing].
@@ -85,6 +132,7 @@ class GlassController extends ChangeNotifier {
   void moveDrawing(Offset Function(Offset point) place, double scale) {
     _startedOver.clear();
     _undone.clear();
+    _forgetSnow();
     final active = _marks.indexWhere(
       (mark) => mark == _activeStroke || mark == _textDraft,
     );
@@ -100,6 +148,7 @@ class GlassController extends ChangeNotifier {
   double get fog => _fog;
   set fog(double value) {
     _fog = value.clamp(0, 1);
+    _snow?.thickness = _fog;
     notifyListeners();
   }
 
@@ -114,6 +163,7 @@ class GlassController extends ChangeNotifier {
   double get wetness => _wetness;
   set wetness(double value) {
     _wetness = value.clamp(0, 1);
+    _snow?.flow = _flow;
     notifyListeners();
   }
 
@@ -146,6 +196,7 @@ class GlassController extends ChangeNotifier {
   void startStroke(Offset point) {
     endStroke();
     final stroke = StrokeMark(width: strokeWidth, start: point);
+    snow?.touch(point, width: stroke.width);
     _marks.add(_activeStroke = stroke);
     // With little water, not every line starts with a drop.
     final waits = _flow < 1 && _random.nextDouble() > _flow;
@@ -159,6 +210,7 @@ class GlassController extends ChangeNotifier {
     if (stroke == null || !point.isFinite) return;
     final way = (point - stroke.points.last).distance;
     stroke.extendTo(point);
+    snow?.wipe(point, isFelt: _isTouched);
     _untilDrip -= way;
     _dripFromFinger(stroke);
     movement._happened();
@@ -173,7 +225,8 @@ class GlassController extends ChangeNotifier {
       return;
     }
     _activeStroke = null;
-    _undone.clear();
+    _forgetUndone();
+    snow?.lift();
     if (stroke.drops.isEmpty) startDripping(stroke);
     notifyListeners();
   }
@@ -181,6 +234,7 @@ class GlassController extends ChangeNotifier {
   /// Takes back the stroke in progress, as if it never happened.
   void cancelStroke() {
     if (_marks.remove(_activeStroke)) {
+      _snow?.cancel();
       _activeStroke = null;
       notifyListeners();
     }
@@ -189,7 +243,8 @@ class GlassController extends ChangeNotifier {
   /// Adds a finished [mark] in one step.
   void addMark(GlassMark mark) {
     endStroke();
-    _undone.clear();
+    _forgetUndone();
+    snow?.repeat(mark);
     _marks.add(mark);
     startDripping(mark);
     notifyListeners();
@@ -221,12 +276,13 @@ class GlassController extends ChangeNotifier {
 
   /// Shows the text being placed as [draft], kept on the photo and in sight.
   void moveText(TextMark draft) {
-    _marks.remove(_textDraft);
-    _marks.add(
-      _textDraft = draft
-          .keptIn(visibleArea, margin: _grip / viewScale)
-          .keptOn(photoSize),
-    );
+    final snow = this.snow;
+    final isNew = !_marks.remove(_textDraft);
+    final text = _textDraft = draft
+        .keptIn(visibleArea, margin: _grip / viewScale)
+        .keptOn(photoSize);
+    _marks.add(text);
+    isNew ? snow?.write(text) : snow?.rewrite(text);
     notifyListeners();
   }
 
@@ -235,7 +291,8 @@ class GlassController extends ChangeNotifier {
     final draft = _textDraft;
     if (draft == null) return;
     _textDraft = null;
-    _undone.clear();
+    _forgetUndone();
+    snow?.leave(draft);
     startDripping(draft);
     notifyListeners();
   }
@@ -243,6 +300,7 @@ class GlassController extends ChangeNotifier {
   /// Takes the text being placed away, as if it never happened.
   void cancelText() {
     if (_marks.remove(_textDraft)) {
+      _snow?.cancel();
       _textDraft = null;
       notifyListeners();
     }
@@ -252,6 +310,7 @@ class GlassController extends ChangeNotifier {
     endStroke();
     if (_textDraft != null) return cancelText();
     if (!canUndo) return;
+    snow?.undo();
     if (_marks.isEmpty) {
       _marks.addAll(_startedOver.removeLast());
       _undone.add(null);
@@ -263,6 +322,7 @@ class GlassController extends ChangeNotifier {
 
   void redo() {
     if (!canRedo) return;
+    snow?.redo();
     if (_undone.removeLast() case final mark?) {
       _marks.add(mark);
     } else {
@@ -276,7 +336,8 @@ class GlassController extends ChangeNotifier {
     endStroke();
     cancelText();
     if (_marks.isEmpty) return;
-    _undone.clear();
+    _forgetUndone();
+    snow?.snowIn();
     _steamUp();
     notifyListeners();
   }
@@ -304,13 +365,18 @@ class GlassController extends ChangeNotifier {
 
   bool get hasRunningDrops => _runningDrops.isNotEmpty;
 
+  /// Whether there is anything for [tick] to do.
+  bool get isMoving => hasRunningDrops || (_snow?.isMoving ?? false);
+
   double _wayToNextDrop() =>
       photoSize.shortestSide * (0.22 + _random.nextDouble() * 0.3) / _flow;
 
   /// Every now and then, a drop comes out from right under the finger.
   void _dripFromFinger(StrokeMark stroke) {
     final finger = stroke.points.last;
-    if (_untilDrip > 0 ||
+    // Snow has water of its own.
+    if (_look?.snow != null ||
+        _untilDrip > 0 ||
         _flow == 0 ||
         _runningDrops.length >= _mostRunning * max(1, _flow * 0.6) ||
         !(Offset.zero & photoSize).contains(finger)) {
@@ -322,6 +388,7 @@ class GlassController extends ChangeNotifier {
 
   /// Lets water run down from all over the finished [mark].
   void startDripping(GlassMark mark) {
+    if (_look?.snow != null) return;
     final sources = mark.dripSources(_gravity);
     if (sources.isEmpty) return;
     final unit = photoSize.shortestSide;
@@ -362,8 +429,12 @@ class GlassController extends ChangeNotifier {
     );
   }
 
-  /// Moves the water on by [seconds].
+  /// Moves the water, or the snow, on by [seconds].
   void tick(double seconds) {
+    if (_snow case final snow? when snow.isMoving) {
+      snow.tick(seconds);
+      movement._happened();
+    }
     final running = _runningDrops.toList();
     if (running.isEmpty) return;
     _pull = turnedTo(_gravity, from: _pull, share: 1 - exp(-seconds / 0.12));
@@ -377,6 +448,8 @@ class GlassController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _snow?.dispose();
+    _snow = null;
     _backdrop?.dispose();
     _look?.dispose();
     photo.dispose();

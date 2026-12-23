@@ -14,6 +14,7 @@ class SteamStrip extends StatefulWidget {
   const SteamStrip({
     super.key,
     required this.steams,
+    this.newOnes = const {},
     required this.selected,
     required this.loading,
     required this.previews,
@@ -21,6 +22,9 @@ class SteamStrip extends StatefulWidget {
   });
 
   final List<Steam> steams;
+
+  /// The slugs of those that get a badge.
+  final Set<String> newOnes;
   final String? selected;
   final String? loading;
   final SteamPreviews previews;
@@ -91,6 +95,7 @@ class _SteamStripState extends State<SteamStrip> {
                   itemBuilder: (context, i) => SteamTile(
                     key: ValueKey(widget.steams[i].slug),
                     steam: widget.steams[i],
+                    isNew: widget.newOnes.contains(widget.steams[i].slug),
                     selected: widget.steams[i].slug == widget.selected,
                     loading: widget.steams[i].slug == widget.loading,
                     previews: widget.previews,

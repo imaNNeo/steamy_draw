@@ -7,9 +7,10 @@ import 'package:steamy_draw/editor/engine/glass_controller.dart';
 import 'package:steamy_draw/editor/engine/glass_layers.dart';
 import 'package:steamy_draw/editor/engine/glass_noise.dart';
 import 'package:steamy_draw/editor/engine/picture_image.dart';
+import 'package:steamy_draw/snow/snow_painter.dart';
 
 /// Paints [part] of the steamy glass in photo pixels, for both the screen and
-/// the saved picture: the photo, the steam that is left over it, and the beads.
+/// the saved picture: the photo, the steam or snow that is left over it, and the beads.
 ///
 /// [scale] is how many real pixels one photo pixel takes.
 void paintGlass(
@@ -22,6 +23,18 @@ void paintGlass(
 }) {
   canvas.save();
   canvas.clipRect(part);
+  if (glass.snow case final snow?) {
+    paintSnow(
+      canvas,
+      snow,
+      photo: glass.photo,
+      beadView: () => layers.beadView,
+      part: part,
+      scale: scale,
+      forSaving: forSaving,
+    );
+    return canvas.restore();
+  }
   canvas.drawImage(
     glass.photo,
     Offset.zero,

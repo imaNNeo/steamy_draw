@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:steamy_draw/data/entity/app_data_entity.dart';
 import 'package:steamy_draw/data/entity/steam_style.dart';
+import 'package:steamy_draw/snow/snow_look.dart';
 import 'package:steamy_draw/utils/images.dart';
 
 export 'package:steamy_draw/data/entity/steam_style.dart';
@@ -12,6 +13,7 @@ class SteamLook {
     required this.slug,
     this.texture,
     this.style = const SteamStyle(),
+    this.snow,
   });
 
   final String slug;
@@ -22,15 +24,23 @@ class SteamLook {
 
   final SteamStyle style;
 
+  /// Snow lies on the glass in place of steam, if this is there.
+  final SnowLook? snow;
+
   static const _patience = Duration(seconds: 15);
 
-  /// With [textureSize] the texture is decoded no taller than that.
+  /// The look of [steam] on [photo]. With [textureSize] the texture is decoded no taller than that.
   static Future<SteamLook> load(
     Steam steam, {
-    required bool landscape,
+    required ui.Image photo,
     int? textureSize,
   }) async {
-    final texture = landscape ? steam.landscape : steam.portrait;
+    if (steam.snow case final kind?) {
+      return SteamLook(slug: steam.slug, snow: await SnowLook.on(photo, kind));
+    }
+    final texture = photo.width >= photo.height
+        ? steam.landscape
+        : steam.portrait;
     return SteamLook(
       slug: steam.slug,
       texture: texture == null
@@ -45,8 +55,12 @@ class SteamLook {
   }
 
   /// The same look for another owner.
-  SteamLook clone() =>
-      SteamLook(slug: slug, texture: texture?.clone(), style: style);
+  SteamLook clone() => SteamLook(
+    slug: slug,
+    texture: texture?.clone(),
+    style: style,
+    snow: snow,
+  );
 
   void dispose() => texture?.dispose();
 }

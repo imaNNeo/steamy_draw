@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 import 'dart:ui' as ui;
 
@@ -62,6 +63,9 @@ class _HomePageState extends State<HomePage>
   SteamLook? _look;
   Steam? _comingSteam;
 
+  /// The slugs of the steams that were on the glass, now or before.
+  Set<String> _tried = const {};
+
   /// Thin enough to see which photo it is.
   double _fog = 0.4;
   SteamPreviews? _previews;
@@ -85,8 +89,12 @@ class _HomePageState extends State<HomePage>
 
   Future<void> _loadAppData() async {
     final appData = await AppRepository().getAppData();
+    final tried = await AppRepository().getTried();
     if (!mounted) return;
-    setState(() => _appData = appData);
+    setState(() {
+      _appData = appData;
+      _tried = tried;
+    });
     // This one comes with the app, so that it is there at once and also without
     // a connection.
     final first = appData.defaultBackgrounds
@@ -121,7 +129,9 @@ class _HomePageState extends State<HomePage>
     final load = ++_lastLoad;
     final old = _photo;
     SteamLook? look;
-    if (old == null || _isLandscape(old) != _isLandscape(photo)) {
+    if (old == null ||
+        _look?.snow != null ||
+        _isLandscape(old) != _isLandscape(photo)) {
       try {
         look = await _lookFor(photo);
       } catch (_) {
@@ -150,16 +160,15 @@ class _HomePageState extends State<HomePage>
 
   /// The chosen steam for [photo], or the first one if that can't be had.
   Future<SteamLook> _lookFor(ui.Image photo) async {
-    final landscape = _isLandscape(photo);
     final first = (await AppRepository().getAppData()).steams.first;
     if (_steam case final steam? when steam.slug != first.slug) {
       try {
-        return await SteamLook.load(steam, landscape: landscape);
+        return await SteamLook.load(steam, photo: photo);
       } catch (_) {
         _steam = null;
       }
     }
-    return SteamLook.load(first, landscape: landscape);
+    return SteamLook.load(first, photo: photo);
   }
 
   static bool _isLandscape(ui.Image photo) => photo.width >= photo.height;
@@ -174,14 +183,16 @@ class _HomePageState extends State<HomePage>
     // A later tap may win while this one is loading.
     bool isWanted() => _comingSteam == steam && _photo == photo;
     try {
-      final look = await SteamLook.load(steam, landscape: _isLandscape(photo));
+      final look = await SteamLook.load(steam, photo: photo);
       if (!mounted || !isWanted()) return look.dispose();
       _look?.dispose();
       setState(() {
         _look = look;
         _steam = steam;
         _comingSteam = null;
+        _tried = {..._tried, steam.slug};
       });
+      unawaited(AppRepository().saveTried(_tried));
     } catch (_) {
       if (!mounted || !isWanted()) return;
       setState(() => _comingSteam = null);
@@ -413,7 +424,8 @@ class _HomePageState extends State<HomePage>
       children: [
         if (_previews case final previews?)
           SteamStrip(
-            steams: _appData?.steams ?? const [],
+            steams: _appData?.choices ?? const [],
+            newOnes: _appData?.newChoices(tried: _tried) ?? const {},
             selected: _look?.slug,
             loading: _comingSteam?.slug,
             previews: previews,
@@ -421,7 +433,7 @@ class _HomePageState extends State<HomePage>
           ),
         const SizedBox(height: 16),
         LabelledSlider(
-          label: AppTexts.fog,
+          label: _look?.snow == null ? AppTexts.fog : AppTexts.snowDepth,
           value: _fog,
           onChanged: (value) => setState(() => _fog = value),
         ),

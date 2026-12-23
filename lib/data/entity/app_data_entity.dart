@@ -1,5 +1,6 @@
 import 'package:steamy_draw/data/entity/steam_style.dart';
 import 'package:steamy_draw/resources.dart';
+import 'package:steamy_draw/snow/snow_kind.dart';
 
 /// Content that can grow without an app release.
 ///
@@ -48,6 +49,24 @@ class AppDataEntity {
     'steams': [for (final s in steams) s.toJson()],
     'config': config.toJson(),
     'expires_after': expiresAfter,
+  };
+
+  /// All that can be on the glass. Snow comes second, so that it is in sight.
+  List<Steam> get choices => [
+    ...steams.take(1),
+    for (final kind in SnowKind.values) Steam.ofSnow(kind),
+    ...steams.skip(1),
+  ];
+
+  /// The steams of 2.0.1, the version that people know.
+  static const _known = {'steam1', 'steam2', 'steam3'};
+
+  /// The slugs of the [choices] that people don't know from the old app, and
+  /// that are not among the [tried] ones.
+  Set<String> newChoices({required Set<String> tried}) => {
+    for (final choice in choices)
+      if (!_known.contains(choice.slug) && !tried.contains(choice.slug))
+        choice.slug,
   };
 
   /// This content plus whatever [extra] has under a slug we don't have yet.
@@ -131,7 +150,7 @@ class Background {
   };
 }
 
-/// A kind of steam to choose from.
+/// A kind of steam, or snow, to choose from.
 class Steam {
   final String slug;
 
@@ -145,13 +164,25 @@ class Steam {
 
   final SteamStyle style;
 
+  /// Snow has nothing of the above, and is not part of the content that can
+  /// grow: it is made in the app.
+  final SnowKind? snow;
+
   const Steam({
     required this.slug,
     required this.name,
     this.landscape,
     this.portrait,
     this.style = const SteamStyle(),
-  });
+  }) : snow = null;
+
+  Steam.ofSnow(SnowKind kind)
+    : slug = 'snow-${kind.name}',
+      name = kind.title,
+      landscape = null,
+      portrait = null,
+      style = const SteamStyle(),
+      snow = kind;
 
   /// Only the slug has to be there. A single picture serves both ways round.
   static Steam? tryParse(Map<Object?, Object?> json, [String? baseUrl]) {

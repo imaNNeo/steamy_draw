@@ -46,6 +46,7 @@ flutter:
   shaders:
     - shaders/steam.frag
     - shaders/glass.frag
+    - shaders/snow.frag
 
   assets:
     - assets/licenses/

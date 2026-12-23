@@ -67,12 +67,14 @@ class _EditorSettingsState extends State<EditorSettings> {
                       value: _glass.brushSize,
                       onChanged: (value) => _glass.brushSize = value,
                     ),
-                    _setting(
-                      sign: SizedBox(width: signWidth, child: _dropsSwitch()),
-                      label: AppTexts.drops,
-                      value: _glass.wetness,
-                      onChanged: _setWetness,
-                    ),
+                    // Dry snow has no water in it.
+                    if (_glass.look?.snow?.kind.wetness != 0)
+                      _setting(
+                        sign: SizedBox(width: signWidth, child: _dropsSwitch()),
+                        label: AppTexts.drops,
+                        value: _glass.wetness,
+                        onChanged: _setWetness,
+                      ),
                   ],
                 ),
               ),

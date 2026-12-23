@@ -22,6 +22,12 @@ class AppRepository {
     return cached == null ? bundled : bundled.mergedWith(cached);
   }
 
+  /// Which steams and snows, by slug, the user has had on the glass.
+  Future<Set<String>> getTried() => _sharedPrefDataSource.readTried();
+
+  Future<void> saveTried(Set<String> slugs) =>
+      _sharedPrefDataSource.writeTried(slugs);
+
   /// Fetches new server content for next time, if the cached copy is old.
   /// Failing is fine: the app keeps what it has.
   Future<void> refreshInBackground() async {

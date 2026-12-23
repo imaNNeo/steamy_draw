@@ -56,9 +56,10 @@ void main() {
     app.main();
     await wait(6000);
 
-    for (final (name, orientation) in const [
-      ('upright', DeviceOrientation.portraitUp),
-      ('side', DeviceOrientation.landscapeLeft),
+    // Upright with powder snow, on its side with the wet kind.
+    for (final (name, orientation, choice) in const [
+      ('upright', DeviceOrientation.portraitUp, 1),
+      ('side', DeviceOrientation.landscapeLeft, 2),
     ]) {
       await SystemChrome.setPreferredOrientations([orientation]);
       await wait(3000);
@@ -67,7 +68,11 @@ void main() {
       await tap(find.bySemanticsLabel(RegExp('${AppTexts.samplePhoto} Cafe')));
       await shot('$name-2-choose');
       await tap(find.byIcon(Icons.arrow_forward), 2000);
-      await tap(find.byType(SteamTile).at(1), 2000);
+      final tile = find.byType(SteamTile).at(choice);
+      // On a narrow card, it may be half a swipe away.
+      await tester.ensureVisible(tile);
+      await wait(500);
+      await tap(tile, 2000);
       await shot('$name-2-steam');
       await tap(find.text(AppTexts.letsGo), 5000);
       await drawHeart();
