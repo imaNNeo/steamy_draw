@@ -1,9 +1,13 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:steamy_draw/editor/engine/glass_shaders.dart';
-import 'package:steamy_draw/editor/widgets/photo_sheet.dart';
+import 'package:steamy_draw/editor/editor_page.dart';
+import 'package:steamy_draw/editor/widgets/glass_canvas.dart';
+import 'package:steamy_draw/editor/widgets/photo_choices.dart';
 import 'package:steamy_draw/presentation/pages/home/home_glass.dart';
 import 'package:steamy_draw/presentation/pages/home/home_page.dart';
 import 'package:steamy_draw/resources.dart';
@@ -60,7 +64,7 @@ void main() {
         final screen = Offset.zero & size;
         final start = find.text(AppTexts.start);
         expect(screen.expandToInclude(tester.getRect(start)), screen);
-        expect(find.byType(PhotoSheet), findsNothing);
+        expect(find.byType(PhotoChoices), findsNothing);
         await tester.tap(start);
         for (var i = 0; i < 8; i++) {
           await tester.pump(const Duration(milliseconds: 100));
@@ -75,9 +79,75 @@ void main() {
           expect(screen.expandToInclude(tester.getRect(choice)), screen);
           expect(choice.hitTestable(), findsOneWidget);
         }
+        final go = find.text(AppTexts.letsGo);
+        expect(screen.expandToInclude(tester.getRect(go)), screen);
+        expect(go.hitTestable(), findsOneWidget);
         expect(tester.takeException(), isNull);
         await tester.pump(const Duration(seconds: 20));
       },
     );
   }
+
+  testWidgets('a photo is shown first and opened with the button', (
+    tester,
+  ) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(390, 844);
+    addTearDown(tester.view.reset);
+    const sensors = 'dev.fluttercommunity.plus/sensors';
+    for (final channel in ['method', 'accelerometer']) {
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        MethodChannel('$sensors/$channel'),
+        (_) async => null,
+      );
+    }
+    // Pictures only decode outside of the fake time of the test.
+    Future<void> settle() => tester.runAsync(() async {
+      for (var i = 0; i < 15; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    });
+    await tester.pumpWidget(
+      MaterialApp(theme: AppThemes.night, home: const HomePage()),
+    );
+    await settle();
+    ui.Image photo() => tester.widget<HomeGlass>(find.byType(HomeGlass)).photo;
+    final first = photo();
+    await tester.tap(find.text(AppTexts.start));
+    await settle();
+
+    final sample = find.bySemanticsLabel(RegExp(AppTexts.samplePhoto)).at(1);
+    expect(tester.getSemantics(sample), isSemantics(isSelected: false));
+    await tester.tap(sample);
+    await settle();
+    expect(photo(), isNot(first));
+    expect(first.debugDisposed, isTrue);
+    expect(tester.getSemantics(sample), isSemantics(isSelected: true));
+    expect(find.byType(EditorPage), findsNothing);
+
+    final shown = photo();
+    // Its heart is being drawn too, once the glass is steamed up.
+    await settle();
+    final glass = tester.widget<GlassCanvas>(find.byType(GlassCanvas)).glass;
+    expect(glass.marks.isNotEmpty || glass.activeStroke != null, isTrue);
+
+    await tester.tap(find.text(AppTexts.letsGo));
+    await settle();
+    final editor = tester.widget<EditorPage>(find.byType(EditorPage));
+    expect(editor.photo.isCloneOf(shown), isTrue);
+
+    // Back from the drawing, the photo is still there to go on with.
+    await tester.binding.handlePopRoute();
+    await settle();
+    expect(find.byType(EditorPage), findsNothing);
+    expect(find.text(AppTexts.letsGo).hitTestable(), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await settle();
+    expect(find.byType(PhotoChoices), findsNothing);
+    expect(find.text(AppTexts.start).hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
 }

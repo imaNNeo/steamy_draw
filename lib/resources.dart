@@ -7,6 +7,7 @@ class AppTexts {
   static const String start = 'شروع';
 
   static const String choosePhotoTitle = 'روی کدام عکس؟';
+  static const String letsGo = 'بزن بریم';
   static const String gallery = 'گالری';
   static const String orSample = 'یا با یکی از این‌ها امتحان کن';
   static const String samplePhoto = 'عکس نمونه';

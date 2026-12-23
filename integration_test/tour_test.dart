@@ -62,12 +62,10 @@ void main() {
       await SystemChrome.setPreferredOrientations([orientation]);
       await wait(3000);
       await shot('$name-1-home');
-      await tap(find.text(AppTexts.start));
+      await tap(find.text(AppTexts.start), 3000);
+      await tap(find.bySemanticsLabel(RegExp('${AppTexts.samplePhoto} Cafe')));
       await shot('$name-2-choose');
-      await tap(
-        find.bySemanticsLabel(RegExp('${AppTexts.samplePhoto} Cafe')),
-        5000,
-      );
+      await tap(find.text(AppTexts.letsGo), 5000);
       await drawHeart();
       await shot('$name-3-draw');
       await tap(find.byTooltip(AppTexts.hideSettings));
@@ -84,6 +82,7 @@ void main() {
       await shot('$name-7-save');
       await tap(find.text(AppTexts.makeAnother), 2000);
       await tap(find.text(AppTexts.discard), 2000);
+      await tap(find.byType(BackButton), 2000);
     }
   }, semanticsEnabled: true);
 }
