@@ -1,5 +1,6 @@
 import 'dart:ui' as ui;
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -197,8 +198,52 @@ void main() {
     final drops = glass().marks.single.drops.length;
     final sample = find.bySemanticsLabel(RegExp(AppTexts.samplePhoto)).at(1);
     expect(tester.getSemantics(sample), isSemantics(isSelected: false));
+    // What is in the corner of the window, away from the heart.
+    Future<int> corner() async {
+      final window = tester.renderObject<RenderRepaintBoundary>(
+        find
+            .ancestor(
+              of: find.byType(HomeGlass),
+              matching: find.byType(RepaintBoundary),
+            )
+            .first,
+      );
+      final picture = await tester.runAsync(() async {
+        final image = await window.toImage(pixelRatio: 0.1);
+        final bytes = await image.toByteData();
+        image.dispose();
+        return bytes!;
+      });
+      return picture!.getUint8(2);
+    }
+
+    final cornerBefore = await corner();
     await tester.tap(sample);
+    await tester.pump();
+    // The tap is answered at once.
+    expect(tester.getSemantics(sample), isSemantics(isSelected: true));
+    final corners = <int>[];
+    await tester.runAsync(() async {
+      for (
+        var i = 0;
+        i < 100 && find.byType(RawImage).evaluate().isEmpty;
+        i++
+      ) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+        await tester.pump();
+      }
+    });
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+      corners.add(await corner());
+    }
     await settle();
+    // The new photo comes through from the start, not only in the end.
+    final change = await corner() - cornerBefore;
+    expect(change.abs(), greaterThan(15));
+    for (final (i, seen) in corners.indexed) {
+      expect((seen - cornerBefore) / change, greaterThan(0.2 + 0.15 * i));
+    }
     expect(photo(), isNot(first));
     expect(first.debugDisposed, isTrue);
     // The heart is still there, drops and all.

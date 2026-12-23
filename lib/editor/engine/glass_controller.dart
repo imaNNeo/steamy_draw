@@ -57,9 +57,11 @@ class GlassController extends ChangeNotifier {
 
   SteamLook? get look => _look;
   set look(SteamLook? value) {
+    final old = _backdrop;
     _look = value;
-    _backdrop?.dispose();
     _backdrop = value == null ? null : GlassBackdrop(photo: photo, look: value);
+    if (old != null) _backdrop?.takeWaterFrom(old);
+    old?.dispose();
     notifyListeners();
   }
 

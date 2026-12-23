@@ -49,8 +49,9 @@ class _HomePageState extends State<HomePage>
   ui.Image? _photo;
   Object? _choice;
 
-  /// The sample that was tapped, while its photo is on its way.
-  Background? _coming;
+  /// The sample that was tapped, or where a photo was picked, while that photo
+  /// is on its way.
+  Object? _coming;
   int _lastLoad = 0;
   bool _isPicking = false;
   bool _failed = false;
@@ -100,6 +101,17 @@ class _HomePageState extends State<HomePage>
         context,
         onError: (_, _) {},
       );
+    }
+    // Opened ahead, a photo and its steam are there as soon as it is tapped.
+    final steam = appData.steams.first;
+    for (final image in [
+      for (final sample in appData.defaultBackgrounds.take(PhotoChoices.most))
+        sample.image,
+      ?steam.portrait,
+      ?steam.landscape,
+    ]) {
+      if (!mounted) return;
+      await precacheImage(imageProviderFor(image), context, onError: (_, _) {});
     }
   }
 
@@ -199,13 +211,25 @@ class _HomePageState extends State<HomePage>
   Future<void> _showOwn(ImageSource source) async {
     if (_isPicking) return;
     _isPicking = true;
+    var load = _lastLoad;
     try {
-      final photo = await pickPhoto(source);
+      final photo = await pickPhoto(
+        source,
+        onPicked: () {
+          if (!mounted) return;
+          load = ++_lastLoad;
+          setState(() {
+            _coming = source;
+            _failed = false;
+          });
+        },
+      );
       if (photo == null) return;
-      if (!mounted) return photo.dispose();
+      // A sample may have been tapped while it was opened.
+      if (!mounted || load != _lastLoad) return photo.dispose();
       await _show(photo, source);
     } catch (_) {
-      if (mounted) _fail();
+      if (mounted && load == _lastLoad) _fail();
     } finally {
       _isPicking = false;
     }
@@ -372,6 +396,7 @@ class _HomePageState extends State<HomePage>
         photos: PhotoChoices(
           samples: _appData?.defaultBackgrounds ?? const [],
           selected: _coming ?? _choice,
+          isLoading: _coming != null,
           failed: _failed,
           onSource: _showOwn,
           onSample: _showSample,

@@ -247,17 +247,16 @@ class _HomeGlassState extends State<HomeGlass>
                     TweenAnimationBuilder(
                       key: ObjectKey(before),
                       tween: Tween(begin: 1.0, end: 0.0),
-                      duration: const Duration(milliseconds: 450),
-                      curve: Curves.easeInOut,
+                      duration: const Duration(milliseconds: 250),
+                      curve: Curves.easeOut,
                       onEnd: () => setState(() {
                         _before?.dispose();
                         _before = null;
                       }),
-                      builder: (context, opacity, _) => RawImage(
-                        image: before,
-                        fit: BoxFit.cover,
-                        opacity: AlwaysStoppedAnimation(opacity),
-                      ),
+                      // A RawImage does not repaint for another opacity.
+                      builder: (context, opacity, child) =>
+                          Opacity(opacity: opacity, child: child),
+                      child: RawImage(image: before, fit: BoxFit.cover),
                     ),
                 ],
               ),
