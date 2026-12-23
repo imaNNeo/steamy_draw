@@ -68,7 +68,11 @@ void main() {
       await tap(find.bySemanticsLabel(RegExp('${AppTexts.samplePhoto} Cafe')));
       await shot('$name-2-choose');
       await tap(find.byIcon(Icons.arrow_forward), 2000);
-      await tap(find.byType(SteamTile).at(choice), 2000);
+      final tile = find.byType(SteamTile).at(choice);
+      // On a narrow card, it may be half a swipe away.
+      await tester.ensureVisible(tile);
+      await wait(500);
+      await tap(tile, 2000);
       await shot('$name-2-steam');
       await tap(find.text(AppTexts.letsGo), 5000);
       await drawHeart();
