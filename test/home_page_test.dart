@@ -13,6 +13,7 @@ import 'package:steamy_draw/editor/widgets/steam_tile.dart';
 import 'package:steamy_draw/presentation/pages/home/photo_choices.dart';
 import 'package:steamy_draw/presentation/pages/home/home_glass.dart';
 import 'package:steamy_draw/presentation/pages/home/home_page.dart';
+import 'package:steamy_draw/presentation/pages/home/start_card.dart';
 import 'package:steamy_draw/resources.dart';
 
 import 'helpers.dart';
@@ -32,6 +33,70 @@ void main() {
     for (final point in heart) {
       expect(area.inflate(1).contains(point), isTrue, reason: '$point');
     }
+  });
+
+  testWidgets('the glass moves up as one picture, in step with the card', (
+    tester,
+  ) async {
+    const size = Size(390, 844);
+    muteSensors(tester);
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = size;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppThemes.night,
+        locale: const Locale('fa'),
+        supportedLocales: const [Locale('fa')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        home: const HomePage(),
+      ),
+    );
+    await tester.runAsync(() async {
+      for (var i = 0; i < 15; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    });
+    final glass = find.byType(HomeGlass);
+    expect(tester.getRect(glass), Offset.zero & size);
+
+    // How far the glass and the card are, in every frame.
+    Future<List<(double, double)>> film() async {
+      final frames = <(double, double)>[];
+      await tester.pump();
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        final card = find.byType(StartCard);
+        if (card.evaluate().isEmpty) continue;
+        expect(tester.getSize(glass), size);
+        final cardTop = tester.getTopLeft(card).dy;
+        final glassBottom = tester.getBottomLeft(glass).dy;
+        // Nothing shows through behind the round corners of the card. In the
+        // first moments the dark shade still covers the lower edge.
+        if (size.height - cardTop > 2 * StartCard.corner) {
+          expect(glassBottom, greaterThan(cardTop + StartCard.corner));
+        }
+        frames.add((size.height - glassBottom, size.height - cardTop));
+      }
+      return frames;
+    }
+
+    await tester.tap(find.text(AppTexts.start));
+    final opening = await film();
+    final (rise, height) = opening.last;
+    expect(rise, greaterThan(20));
+    for (final (glassRise, cardRise) in opening) {
+      expect(glassRise / rise, closeTo(cardRise / height, 0.01));
+    }
+    await tester.tap(find.byIcon(Icons.arrow_back));
+    for (final (glassRise, cardRise) in await film()) {
+      expect(glassRise / rise, closeTo(cardRise / height, 0.01));
+    }
+    expect(tester.getRect(glass), Offset.zero & size);
+    expect(find.byType(StartCard), findsNothing);
+    await tester.pump(const Duration(seconds: 20));
   });
 
   for (final (size, textScale) in const [

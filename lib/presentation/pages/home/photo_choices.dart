@@ -25,6 +25,12 @@ class PhotoChoices extends StatelessWidget {
     this.failed = false,
   });
 
+  /// How many samples there is room for.
+  static const most = 5;
+
+  static ImageProvider smallPictureOf(Background sample) =>
+      ResizeImage(imageProviderFor(sample.image), height: 252);
+
   final List<Background> samples;
   final ValueChanged<ImageSource> onSource;
   final ValueChanged<Background> onSample;
@@ -75,7 +81,7 @@ class PhotoChoices extends StatelessWidget {
           child: Row(
             spacing: 10,
             children: [
-              for (final sample in samples.take(5))
+              for (final sample in samples.take(most))
                 Expanded(child: _sample(sample)),
             ],
           ),
@@ -126,7 +132,7 @@ class PhotoChoices extends StatelessWidget {
       borderRadius: BorderRadius.circular(18),
       clipBehavior: Clip.antiAlias,
       child: Ink.image(
-        image: ResizeImage(imageProviderFor(sample.image), height: 252),
+        image: smallPictureOf(sample),
         fit: BoxFit.cover,
         onImageError: (_, _) {},
         child: InkWell(
