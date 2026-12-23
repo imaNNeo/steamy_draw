@@ -1,8 +1,13 @@
 #!/usr/bin/env bash
-# Signs release APKs with the store key, or stops with a clear reason.
+# Signs release APKs and app bundles with the store key, or stops with a clear
+# reason.
 #
 #   tool/sign_apk.sh check                    opens the key and checks it is the store key
-#   tool/sign_apk.sh sign <in-dir> <out-dir>  signs every APK of <in-dir> into <out-dir>
+#   tool/sign_apk.sh sign <in-dir> <out-dir>  signs every APK and .aab of <in-dir> into <out-dir>
+#
+# An .aab is copied as it is, with a .bin file next to it that holds the
+# signatures for Cafe Bazaar. That needs Bazaar's bundlesigner jar, whose path is
+# in BUNDLE_SIGNER.
 #
 # Reads KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD and
 # EXPECTED_CERT_SHA256 from the environment. The passwords are only ever passed
@@ -51,19 +56,27 @@ check_key() {
   echo "The key opens and is the store key."
 }
 
+# Stops unless every signer of the APK is the store key, not just one of them.
+verify_apk() {
+  local apksigner=$1 apk=$2 certs
+  certs=$("$apksigner" verify --print-certs "$apk" |
+    sed -n 's/.*certificate SHA-256 digest: //p' | sort -u)
+  [[ "$certs" == "$expected" ]]
+}
+
 find_apksigner() {
   local sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
   find "$sdk/build-tools" -mindepth 2 -maxdepth 2 -name apksigner | sort -V | tail -1
 }
 
 sign_all() {
-  local in_dir=$1 out_dir=$2 apksigner apk out certs
+  local in_dir=$1 out_dir=$2 apksigner apk bundle out
   apksigner=$(find_apksigner)
   [[ -n "$apksigner" ]] || fail "apksigner was not found in the Android SDK"
 
   shopt -s nullglob
-  local apks=("$in_dir"/*.apk)
-  ((${#apks[@]} > 0)) || fail "There is no APK in $in_dir"
+  local apks=("$in_dir"/*.apk) bundles=("$in_dir"/*.aab)
+  ((${#apks[@]} + ${#bundles[@]} > 0)) || fail "There is no APK or bundle in $in_dir"
 
   mkdir -p "$out_dir"
   for apk in "${apks[@]}"; do
@@ -73,16 +86,43 @@ sign_all() {
       --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD \
       --v4-signing-enabled false --out "$out" "$apk"
 
-    # Every signer has to be the store key, not just one of them.
-    certs=$("$apksigner" verify --print-certs "$out" |
-      sed -n 's/.*certificate SHA-256 digest: //p' | sort -u)
-    if [[ "$certs" != "$expected" ]]; then
+    if ! verify_apk "$apksigner" "$out"; then
       rm -f "$out"
       fail "$(basename "$apk") is not signed with the store key"
     fi
     chmod 644 "$out"
     echo "Signed and verified $(basename "$out")"
   done
+
+  for bundle in "${bundles[@]}"; do
+    sign_bundle "$apksigner" "$bundle" "$out_dir"
+  done
+}
+
+sign_bundle() {
+  local apksigner=$1 bundle=$2 out_dir=$3 name apk apks
+  name=$(basename "$bundle" .aab)
+  [[ -f "${BUNDLE_SIGNER:-}" ]] || fail "BUNDLE_SIGNER is not the path of the bundlesigner jar"
+
+  java -jar "$BUNDLE_SIGNER" genbin --bundle "$bundle" --bin "$work/bin" \
+    --v2-signing-enabled true --v3-signing-enabled false \
+    --ks "$keystore" --ks-key-alias "$KEY_ALIAS" \
+    --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD
+
+  # Do what Bazaar does with the two files, and check every APK that comes out.
+  java -jar "$BUNDLE_SIGNER" signbundle --bundle "$bundle" \
+    --bin "$work/bin/$name.bin" --out "$work/apks"
+  apks=("$work/apks"/*.apk)
+  ((${#apks[@]} > 0)) || fail "No APK could be made from $name.aab"
+  for apk in "${apks[@]}"; do
+    verify_apk "$apksigner" "$apk" ||
+      fail "$(basename "$apk") from $name.aab is not signed with the store key"
+  done
+
+  cp "$bundle" "$work/bin/$name.bin" "$out_dir/"
+  chmod 644 "$out_dir/$name.aab" "$out_dir/$name.bin"
+  rm -rf "$work/bin" "$work/apks"
+  echo "Signed $name.aab and verified the ${#apks[@]} APKs made from it"
 }
 
 case "${1:-}" in
