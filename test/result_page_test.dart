@@ -118,13 +118,19 @@ void main() {
     outlet.onOpenGallery = () async => opened = true;
     await open(tester);
 
+    final button = tester.getRect(find.byType(FilledButton).last);
     await tap(tester, AppTexts.save);
-    await tester.pump(const Duration(minutes: 1));
     expect(find.text(AppTexts.savedInGallery), findsOneWidget);
     expect(find.text(AppTexts.saved), findsOneWidget);
+    expect(tester.getRect(find.byType(FilledButton).last), button);
 
     await tap(tester, AppTexts.openGallery);
     expect(opened, isTrue);
+
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    expect(find.text(AppTexts.savedInGallery), findsNothing);
+    expect(find.text(AppTexts.saved), findsOneWidget);
   });
 
   testWidgets('a browser download names the folder and the file', (
@@ -213,7 +219,7 @@ void main() {
     expect(outlet.shareOrigin!.size, isNot(Size.zero));
     expect(find.byIcon(Icons.error_outline), findsNothing);
 
-    await tap(tester, AppTexts.makeAnother);
+    await tap(tester, AppTexts.home);
     expect(find.text(AppTexts.notSavedTitle), findsOneWidget);
   });
 
@@ -244,11 +250,11 @@ void main() {
   testWidgets('asks before dropping an unsaved picture', (tester) async {
     await open(tester);
 
-    await tap(tester, AppTexts.makeAnother);
+    await tap(tester, AppTexts.home);
     await tap(tester, AppTexts.stay);
     expect(find.text(AppTexts.save), findsOneWidget);
 
-    await tap(tester, AppTexts.makeAnother);
+    await tap(tester, AppTexts.home);
     await tap(tester, AppTexts.discard);
     expect(find.text('home'), findsOneWidget);
   });
@@ -257,7 +263,7 @@ void main() {
     testWidgets('goes home without asking after "$kept"', (tester) async {
       await open(tester);
       await tap(tester, kept);
-      await tap(tester, AppTexts.makeAnother);
+      await tap(tester, AppTexts.home);
       expect(find.text('home'), findsOneWidget);
     });
   }
@@ -289,14 +295,17 @@ void main() {
         AppTexts.downloadAgain,
         AppTexts.saved,
         AppTexts.share,
-        AppTexts.makeAnother,
+        AppTexts.home,
       ]) {
         final box = tester.getRect(find.text(label));
         expect(box.top, greaterThanOrEqualTo(0), reason: label);
         expect(box.bottom, lessThanOrEqualTo(size.height - 12), reason: label);
       }
-      final scroll = tester.state<ScrollableState>(find.byType(Scrollable));
-      expect(scroll.position.maxScrollExtent, 0);
+      for (final scroll in tester.stateList<ScrollableState>(
+        find.byType(Scrollable),
+      )) {
+        expect(scroll.position.maxScrollExtent, 0);
+      }
     });
   }
 
@@ -314,4 +323,14 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('the picture gets its room in half a screen', (tester) async {
+    await open(tester, size: const Size(360, 380));
+    // The picture itself never decodes here.
+    final room = find.ancestor(
+      of: find.byType(Image),
+      matching: find.byType(Center),
+    );
+    expect(tester.getSize(room.first).shortestSide, greaterThan(150));
+  });
 }

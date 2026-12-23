@@ -84,10 +84,8 @@ void main() {
       await tap(find.byTooltip(AppTexts.keepText), 2000);
       await tap(find.text(AppTexts.done), 6000);
       await shot('$name-7-save');
-      await tap(find.text(AppTexts.makeAnother), 2000);
-      await tap(find.text(AppTexts.discard), 2000);
-      await tap(find.byTooltip(AppTexts.previous));
-      await tap(find.byTooltip(AppTexts.previous), 2000);
+      await tap(find.text(AppTexts.home), 2000);
+      await tap(find.text(AppTexts.discard), 6000);
     }
   }, semanticsEnabled: true);
 }

@@ -36,11 +36,20 @@ class GlassBackdrop {
   /// Mid grey glass with lighter and darker water on it.
   ui.Image? _relief;
 
+  /// Takes the water from [old] if it is the same, as making it takes long.
+  void takeWaterFrom(GlassBackdrop old) {
+    final texture = _look.texture, oldTexture = old._look.texture;
+    if (texture == null || oldTexture == null) return;
+    if (!texture.isCloneOf(oldTexture)) return;
+    _relief = old._relief;
+    old._relief = null;
+  }
+
   void _prepare() {
     if (_deep != null) return;
     _soft = _blurPhoto(_photo, _style, _style.blur * 0.3);
     _deep = _blurPhoto(_photo, _style, _style.blur);
-    if (_look.texture case final texture?) _relief = _extractRelief(texture);
+    if (_look.texture case final texture?) _relief ??= _extractRelief(texture);
   }
 
   /// Paints the [part] of the steam in photo pixels.

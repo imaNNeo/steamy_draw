@@ -16,11 +16,10 @@ class Movement extends ChangeNotifier {
 
 /// The state of one steamy photo: what is drawn on it and what is running down.
 class GlassController extends ChangeNotifier {
-  GlassController({required this.photo, Random? random})
+  GlassController({required this._photo, Random? random})
     : _random = random ?? Random();
 
-  /// Disposed with the controller, like the [look].
-  final ui.Image photo;
+  ui.Image _photo;
   final Random _random;
 
   /// Tells of the finger moving on and the water running. Only the glass needs
@@ -43,8 +42,11 @@ class GlassController extends ChangeNotifier {
   GlassBackdrop? _backdrop;
   double _fog = 0.6;
   double _brushSize = 0.5;
+  double _wetness = 0.5;
   Offset _gravity = const Offset(0, 1);
 
+  /// Disposed with the controller, like the [look].
+  ui.Image get photo => _photo;
   Size get photoSize => Size(photo.width.toDouble(), photo.height.toDouble());
 
   List<GlassMark> get marks => List.unmodifiable(_marks);
@@ -55,14 +57,44 @@ class GlassController extends ChangeNotifier {
 
   SteamLook? get look => _look;
   set look(SteamLook? value) {
+    final old = _backdrop;
     _look = value;
-    _backdrop?.dispose();
     _backdrop = value == null ? null : GlassBackdrop(photo: photo, look: value);
+    if (old != null) _backdrop?.takeWaterFrom(old);
+    old?.dispose();
     notifyListeners();
   }
 
   /// The steam of [look] over [photo], before anything is wiped.
   GlassBackdrop? get backdrop => _backdrop;
+
+  /// Puts another [photo] with its [look] behind the glass. What is on the glass
+  /// can come along with [moveDrawing].
+  void changePhoto(ui.Image photo, SteamLook look) {
+    final oldPhoto = _photo, oldLook = _look;
+    _photo = photo;
+    visibleArea = Offset.zero & photoSize;
+    this.look = look;
+    oldLook?.dispose();
+    oldPhoto.dispose();
+  }
+
+  /// Moves all that is on the glass to where [place] says, [scale] times as
+  /// large. Listeners are not told, so it can be done while the glass is laid
+  /// out. What was undone is forgotten.
+  void moveDrawing(Offset Function(Offset point) place, double scale) {
+    _startedOver.clear();
+    _undone.clear();
+    final active = _marks.indexWhere(
+      (mark) => mark == _activeStroke || mark == _textDraft,
+    );
+    for (final (i, mark) in _marks.indexed.toList()) {
+      _marks[i] = mark.moved(place, scale);
+    }
+    if (active < 0) return;
+    if (_marks[active] case final StrokeMark stroke) _activeStroke = stroke;
+    if (_marks[active] case final TextMark draft) _textDraft = draft;
+  }
 
   /// How thick the steam is, 0 to 1.
   double get fog => _fog;
@@ -77,6 +109,16 @@ class GlassController extends ChangeNotifier {
     _brushSize = value.clamp(0, 1);
     notifyListeners();
   }
+
+  /// How many drops run down, 0 (none) to 1 (a lot).
+  double get wetness => _wetness;
+  set wetness(double value) {
+    _wetness = value.clamp(0, 1);
+    notifyListeners();
+  }
+
+  /// How many times the usual number of drops that is.
+  double get _flow => _wetness <= 0.5 ? _wetness * 2 : _wetness * 4 - 1;
 
   /// Screen pixels per photo pixel, as the photo is shown now.
   double viewScale = 1;
@@ -105,7 +147,9 @@ class GlassController extends ChangeNotifier {
     endStroke();
     final stroke = StrokeMark(width: strokeWidth, start: point);
     _marks.add(_activeStroke = stroke);
-    _untilDrip = 0;
+    // With little water, not every line starts with a drop.
+    final waits = _flow < 1 && _random.nextDouble() > _flow;
+    _untilDrip = waits ? _wayToNextDrop() : 0;
     _dripFromFinger(stroke);
     notifyListeners();
   }
@@ -260,15 +304,19 @@ class GlassController extends ChangeNotifier {
 
   bool get hasRunningDrops => _runningDrops.isNotEmpty;
 
+  double _wayToNextDrop() =>
+      photoSize.shortestSide * (0.22 + _random.nextDouble() * 0.3) / _flow;
+
   /// Every now and then, a drop comes out from right under the finger.
   void _dripFromFinger(StrokeMark stroke) {
     final finger = stroke.points.last;
     if (_untilDrip > 0 ||
-        _runningDrops.length >= _mostRunning ||
+        _flow == 0 ||
+        _runningDrops.length >= _mostRunning * max(1, _flow * 0.6) ||
         !(Offset.zero & photoSize).contains(finger)) {
       return;
     }
-    _untilDrip = photoSize.shortestSide * (0.22 + _random.nextDouble() * 0.3);
+    _untilDrip = _wayToNextDrop();
     _addDrop(stroke, finger);
   }
 
@@ -281,8 +329,14 @@ class GlassController extends ChangeNotifier {
     for (var i = 1; i < sources.length; i++) {
       length += (sources[i] - sources[i - 1]).distance;
     }
-    final count = min(7, 1 + (length / (unit * 0.35)).floor());
-    for (final source in ([...sources]..shuffle(_random)).take(count)) {
+    final usual = min(7, 1 + (length / (unit * 0.35)).floor());
+    // A share of a drop is a chance to get one.
+    final count = usual * _flow;
+    final whole = count.floor();
+    final drops = whole < count && _random.nextDouble() < count - whole
+        ? whole + 1
+        : whole;
+    for (final source in ([...sources]..shuffle(_random)).take(drops)) {
       _addDrop(mark, source + _gravity * mark.dripOffset, latest: 0.7);
     }
     notifyListeners();

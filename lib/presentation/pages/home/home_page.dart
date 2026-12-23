@@ -11,7 +11,6 @@ import 'package:steamy_draw/editor/editor_page.dart';
 import 'package:steamy_draw/editor/engine/photo_loader.dart';
 import 'package:steamy_draw/editor/engine/steam_look.dart';
 import 'package:steamy_draw/editor/engine/steam_previews.dart';
-import 'package:steamy_draw/editor/widgets/floating_styles.dart';
 import 'package:steamy_draw/editor/widgets/labelled_slider.dart';
 import 'package:steamy_draw/editor/widgets/steam_strip.dart';
 import 'package:steamy_draw/presentation/pages/home/home_glass.dart';
@@ -27,21 +26,34 @@ class HomePage extends StatefulWidget {
   State<HomePage> createState() => _HomePageState();
 }
 
-class _HomePageState extends State<HomePage> {
+class _HomePageState extends State<HomePage>
+    with SingleTickerProviderStateMixin {
   AppDataEntity? _appData;
 
   /// What the user is choosing, after the start.
   StartStep? _step;
+
+  /// The card opens with this, and everything else on the page moves along.
+  late final AnimationController _opening = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 380),
+    reverseDuration: const Duration(milliseconds: 280),
+  );
+  late final Animation<double> _openness = CurvedAnimation(
+    parent: _opening,
+    curve: Curves.easeInOutCubic,
+  );
 
   /// The photo behind the glass, and the [Background] or [ImageSource] that it
   /// came from.
   ui.Image? _photo;
   Object? _choice;
 
-  /// The sample that was tapped, while its photo is on its way.
-  Background? _coming;
+  /// The sample that was tapped, or where a photo was picked, while that photo
+  /// is on its way.
+  Object? _coming;
   int _lastLoad = 0;
-  bool _isBusy = false;
+  bool _isPicking = false;
   bool _failed = false;
 
   /// The steam on the photo, and the one on its way. Until that is there, the
@@ -49,7 +61,9 @@ class _HomePageState extends State<HomePage> {
   Steam? _steam;
   SteamLook? _look;
   Steam? _comingSteam;
-  double _fog = 0.6;
+
+  /// Thin enough to see which photo it is.
+  double _fog = 0.4;
   SteamPreviews? _previews;
 
   @override
@@ -62,6 +76,7 @@ class _HomePageState extends State<HomePage> {
 
   @override
   void dispose() {
+    _opening.dispose();
     _previews?.dispose();
     _look?.dispose();
     _photo?.dispose();
@@ -77,18 +92,47 @@ class _HomePageState extends State<HomePage> {
     final first = appData.defaultBackgrounds
         .where((photo) => !photo.image.startsWith('http'))
         .firstOrNull;
-    if (_photo != null) {
-      _steamUp();
-    } else if (first != null) {
-      await _showSample(first);
+    if (first != null && _lastLoad == 0) await _showSample(first);
+    // The card should open with its pictures in place.
+    for (final sample in appData.defaultBackgrounds.take(PhotoChoices.most)) {
+      if (!mounted) return;
+      await precacheImage(
+        PhotoChoices.smallPictureOf(sample),
+        context,
+        onError: (_, _) {},
+      );
+    }
+    // Opened ahead, a photo and its steam are there as soon as it is tapped.
+    final steam = appData.steams.first;
+    for (final image in [
+      for (final sample in appData.defaultBackgrounds.take(PhotoChoices.most))
+        sample.image,
+      ?steam.portrait,
+      ?steam.landscape,
+    ]) {
+      if (!mounted) return;
+      await precacheImage(imageProviderFor(image), context, onError: (_, _) {});
     }
   }
 
-  /// Puts [photo] behind the glass. The page takes ownership.
-  void _show(ui.Image photo, Object? choice) {
-    _lastLoad++;
+  /// Puts [photo] behind the glass, together with its steam, unless something
+  /// else is chosen meanwhile. The page takes ownership.
+  Future<void> _show(ui.Image photo, Object? choice) async {
+    final load = ++_lastLoad;
     final old = _photo;
-    final suits = old != null && _isLandscape(old) == _isLandscape(photo);
+    SteamLook? look;
+    if (old == null || _isLandscape(old) != _isLandscape(photo)) {
+      try {
+        look = await _lookFor(photo);
+      } catch (_) {
+        photo.dispose();
+        rethrow;
+      }
+      if (!mounted || load != _lastLoad) {
+        look.dispose();
+        return photo.dispose();
+      }
+    }
     setState(() {
       _photo = photo;
       _choice = choice;
@@ -96,22 +140,29 @@ class _HomePageState extends State<HomePage> {
       _failed = false;
       _previews?.dispose();
       _previews = _step == StartStep.steam ? SteamPreviews(photo) : null;
-      if (!suits) {
+      if (look != null) {
         _look?.dispose();
-        _look = null;
+        _look = look;
       }
     });
     old?.dispose();
-    _steamUp();
+  }
+
+  /// The chosen steam for [photo], or the first one if that can't be had.
+  Future<SteamLook> _lookFor(ui.Image photo) async {
+    final landscape = _isLandscape(photo);
+    final first = (await AppRepository().getAppData()).steams.first;
+    if (_steam case final steam? when steam.slug != first.slug) {
+      try {
+        return await SteamLook.load(steam, landscape: landscape);
+      } catch (_) {
+        _steam = null;
+      }
+    }
+    return SteamLook.load(first, landscape: landscape);
   }
 
   static bool _isLandscape(ui.Image photo) => photo.width >= photo.height;
-
-  /// Puts the chosen steam on the photo, or else the first one.
-  void _steamUp() {
-    final steam = _comingSteam ?? _steam ?? _appData?.steams.firstOrNull;
-    if (steam != null) _selectSteam(steam);
-  }
 
   Future<void> _selectSteam(Steam steam) async {
     final photo = _photo;
@@ -151,32 +202,36 @@ class _HomePageState extends State<HomePage> {
       final photo = await loadUiImage(sample.image);
       // Something else may have been chosen in the meantime.
       if (!mounted || load != _lastLoad) return photo.dispose();
-      _show(photo, sample);
+      await _show(photo, sample);
     } catch (_) {
-      if (mounted && load == _lastLoad) _fail();
+      if (mounted && sample == _coming) _fail();
     }
   }
 
-  Future<void> _showOwn(ImageSource source) =>
-      _replacePhoto(() => pickPhoto(source), source);
-
-  Future<void> _turn() => _replacePhoto(() => turnPhoto(_photo!), _choice);
-
-  Future<void> _replacePhoto(
-    Future<ui.Image?> Function() load,
-    Object? choice,
-  ) async {
-    if (_isBusy) return;
-    _isBusy = true;
+  Future<void> _showOwn(ImageSource source) async {
+    if (_isPicking) return;
+    _isPicking = true;
+    var load = _lastLoad;
     try {
-      final photo = await load();
+      final photo = await pickPhoto(
+        source,
+        onPicked: () {
+          if (!mounted) return;
+          load = ++_lastLoad;
+          setState(() {
+            _coming = source;
+            _failed = false;
+          });
+        },
+      );
       if (photo == null) return;
-      if (!mounted) return photo.dispose();
-      _show(photo, choice);
+      // A sample may have been tapped while it was opened.
+      if (!mounted || load != _lastLoad) return photo.dispose();
+      await _show(photo, source);
     } catch (_) {
-      if (mounted) _fail();
+      if (mounted && load == _lastLoad) _fail();
     } finally {
-      _isBusy = false;
+      _isPicking = false;
     }
   }
 
@@ -194,26 +249,33 @@ class _HomePageState extends State<HomePage> {
   static bool _isSideBySide(Size size) =>
       size.width > size.height && size.width >= 560;
 
-  Rect _heartArea(Size size) {
+  /// About how high the card is where it comes from below.
+  static const _cardHeight = 350.0;
+
+  /// Where the heart is before the card opens: in the middle of what the words
+  /// leave free. It is small enough to stay in sight above the card.
+  Rect _heartArea(Size page) {
     final padding = MediaQuery.paddingOf(context);
-    final sideBySide = _isSideBySide(MediaQuery.sizeOf(context));
-    final free = _step != null
+    final sideBySide = _isSideBySide(page);
+    final free = sideBySide
+        // The words are at the left, where reading ends, and so is the card.
         ? Rect.fromLTRB(
-            sideBySide ? StartCard.corner : 0,
-            padding.top,
-            size.width,
-            size.height - (sideBySide ? 0 : StartCard.corner),
+            _introWidth(page) + max(24, padding.left),
+            0,
+            page.width,
+            page.height,
           )
-        : sideBySide
-        // The words are at the left, where reading ends.
-        ? Rect.fromLTRB(_introWidth(size) + 24, 0, size.width, size.height)
         : Rect.fromLTRB(
             0,
             padding.top,
-            size.width,
-            size.height - padding.bottom - _introHeight,
+            page.width,
+            page.height - padding.bottom - _introHeight,
           );
-    final side = (free.shortestSide * 0.62).clamp(80.0, 360.0);
+    final aboveCard = page.height - padding.vertical - _cardHeight;
+    final side = min(
+      free.shortestSide * 0.62,
+      sideBySide ? double.infinity : aboveCard * 0.8,
+    ).clamp(80.0, 360.0);
     return Rect.fromCenter(center: free.center, width: side, height: side);
   }
 
@@ -241,103 +303,87 @@ class _HomePageState extends State<HomePage> {
 
   Widget _page(Size size) {
     final sideBySide = _isSideBySide(size);
-    final photo = _photo;
-    final choosing = _step != null;
-    return Stack(
-      fit: StackFit.expand,
+    final photo = _photo, look = _look;
+    return CustomMultiChildLayout(
+      delegate: _CardOpening(
+        openness: _openness,
+        isBeside: sideBySide,
+        cardWidth: _introWidth(size) + MediaQuery.paddingOf(context).left,
+        heart: _heartArea(size).center,
+        top: MediaQuery.paddingOf(context).top,
+      ),
       children: [
-        Flex(
-          direction: sideBySide ? Axis.horizontal : Axis.vertical,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  if (photo != null)
-                    PositionedDirectional(
-                      top: 0,
-                      start: 0,
-                      end: choosing && sideBySide ? -StartCard.corner : 0,
-                      bottom: choosing && !sideBySide ? -StartCard.corner : 0,
-                      child: HomeGlass(
-                        photo: photo,
-                        look: _look,
-                        // Thin enough at first to see which photo it is.
-                        fog: _step == StartStep.photo ? 0.25 : _fog,
-                        heartArea: _heartArea,
-                      ),
-                    ),
-                  if (_step == StartStep.photo && photo != null)
-                    Positioned(
-                      top: MediaQuery.paddingOf(context).top + 12,
-                      right: MediaQuery.paddingOf(context).right + 12,
-                      child: IconButton(
-                        tooltip: AppTexts.turnPhoto,
-                        style: FloatingStyles.round,
-                        icon: const Icon(Icons.rotate_90_degrees_cw_outlined),
-                        onPressed: _turn,
-                      ),
-                    ),
-                ],
+        if (photo != null && look != null)
+          LayoutId(
+            id: _Part.glass,
+            child: RepaintBoundary(
+              child: HomeGlass(
+                photo: photo,
+                look: look,
+                fog: _fog,
+                heartArea: _heartArea,
               ),
             ),
-            AnimatedSize(
-              duration: const Duration(milliseconds: 300),
-              curve: Curves.easeOutCubic,
-              alignment: AlignmentDirectional.topStart,
-              child: switch (_step) {
-                null => const SizedBox.shrink(),
-                final step => _choices(size, step),
-              },
-            ),
-          ],
-        ),
-        IgnorePointer(
-          ignoring: choosing,
-          child: ExcludeSemantics(
-            excluding: choosing,
-            child: AnimatedOpacity(
-              opacity: choosing ? 0 : 1,
-              duration: const Duration(milliseconds: 200),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  _Shade(sideBySide: sideBySide),
-                  SafeArea(
-                    minimum: const EdgeInsets.all(24),
-                    child: Align(
-                      alignment: sideBySide
-                          ? AlignmentDirectional.centerEnd
-                          : Alignment.bottomCenter,
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxWidth: _introWidth(size),
-                        ),
-                        child: _Intro(
-                          onStart: () =>
-                              setState(() => _step = StartStep.photo),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+          ),
+        LayoutId(id: _Part.words, child: _words(size)),
+        LayoutId(
+          id: _Part.card,
+          child: AnimatedBuilder(
+            animation: _opening,
+            builder: (context, _) => _opening.isDismissed
+                ? const SizedBox.shrink()
+                : _card(sideBySide),
           ),
         ),
       ],
     );
   }
 
-  Widget _choices(Size size, StartStep step) {
+  /// The app's name on its shade. They are gone before the card gets there.
+  Widget _words(Size size) {
     final sideBySide = _isSideBySide(size);
-    return ConstrainedBox(
-      constraints: sideBySide
-          ? BoxConstraints.tightFor(
-              width: _introWidth(size) + MediaQuery.paddingOf(context).left,
-            )
-          : BoxConstraints(maxHeight: size.height * 0.75),
+    return IgnorePointer(
+      ignoring: _step != null,
+      child: ExcludeSemantics(
+        excluding: _step != null,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            FadeTransition(
+              opacity: ReverseAnimation(_openness),
+              child: _Shade(sideBySide: sideBySide),
+            ),
+            FadeTransition(
+              opacity: ReverseAnimation(
+                CurvedAnimation(
+                  parent: _opening,
+                  curve: const Interval(0, 0.4),
+                ),
+              ),
+              child: SafeArea(
+                minimum: const EdgeInsets.all(24),
+                child: Align(
+                  alignment: sideBySide
+                      ? AlignmentDirectional.centerEnd
+                      : Alignment.bottomCenter,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: _introWidth(size)),
+                    child: _Intro(onStart: _open),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _card(bool sideBySide) {
+    // While it closes, the card stays as it was.
+    final step = _step ?? StartStep.photo;
+    return IgnorePointer(
+      ignoring: _step == null,
       child: StartCard(
         step: step,
         isBesidePhoto: sideBySide,
@@ -350,6 +396,7 @@ class _HomePageState extends State<HomePage> {
         photos: PhotoChoices(
           samples: _appData?.defaultBackgrounds ?? const [],
           selected: _coming ?? _choice,
+          isLoading: _coming != null,
           failed: _failed,
           onSource: _showOwn,
           onSample: _showSample,
@@ -382,8 +429,19 @@ class _HomePageState extends State<HomePage> {
     ),
   );
 
-  void _back() =>
-      setState(() => _step = _step == StartStep.steam ? StartStep.photo : null);
+  void _open() {
+    setState(() => _step = StartStep.photo);
+    _opening.forward();
+  }
+
+  void _back() {
+    if (_step == StartStep.steam) {
+      setState(() => _step = StartStep.photo);
+    } else {
+      setState(() => _step = null);
+      _opening.reverse();
+    }
+  }
 
   void _next() => setState(() {
     _step = StartStep.steam;
@@ -431,9 +489,80 @@ class _HomePageState extends State<HomePage> {
       return;
     }
     if (!mounted) return photo.dispose();
-    _show(photo, null);
-    setState(() => _step = StartStep.photo);
+    try {
+      await _show(photo, null);
+    } catch (_) {
+      return; // Without any steam, there is nothing to go on with.
+    }
+    if (mounted) _open();
   }
+}
+
+enum _Part { glass, words, card }
+
+/// Lets the card in from below, or from the left beside the photo. The glass
+/// keeps its size, so that photo, steam and heart move up as one picture, until
+/// the heart is in the middle of what the card leaves free.
+class _CardOpening extends MultiChildLayoutDelegate {
+  _CardOpening({
+    required this.openness,
+    required this.isBeside,
+    required this.cardWidth,
+    required this.heart,
+    required this.top,
+  }) : super(relayout: openness);
+
+  final Animation<double> openness;
+  final bool isBeside;
+
+  /// How wide the card is beside the photo.
+  final double cardWidth;
+
+  /// The middle of the heart before the card opens.
+  final Offset heart;
+
+  /// Where the bar of the system ends.
+  final double top;
+
+  @override
+  void performLayout(Size size) {
+    final card = layoutChild(
+      _Part.card,
+      isBeside
+          ? BoxConstraints(
+              maxWidth: cardWidth,
+              minHeight: size.height,
+              maxHeight: size.height,
+            )
+          : BoxConstraints(
+              minWidth: size.width,
+              maxWidth: size.width,
+              maxHeight: size.height * 0.75,
+            ),
+    );
+    final share = openness.value;
+    positionChild(
+      _Part.card,
+      isBeside
+          ? Offset(-card.width * (1 - share), 0)
+          : Offset(0, size.height - card.height * share),
+    );
+    layoutChild(_Part.words, BoxConstraints.tight(size));
+    positionChild(_Part.words, Offset.zero);
+    if (!hasChild(_Part.glass)) return;
+    layoutChild(_Part.glass, BoxConstraints.tight(size));
+    final middle = (top + size.height - card.height) / 2;
+    final rise = isBeside ? 0.0 : (heart.dy - middle).clamp(0.0, card.height);
+    positionChild(_Part.glass, Offset(0, -rise * share));
+  }
+
+  @override
+  bool shouldRelayout(_CardOpening old) =>
+      old.openness != openness ||
+      old.isBeside != isBeside ||
+      old.cardWidth != cardWidth ||
+      old.heart != heart ||
+      old.top != top;
 }
 
 /// Night falls over the part of the window that the words are on.

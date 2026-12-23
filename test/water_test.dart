@@ -177,6 +177,36 @@ void main() {
     expect((run(30).head - run(120).head).distance, lessThan(unit * 0.02));
   });
 
+  test('the wetness sets how many drops there are', () async {
+    Future<int> dropsAt(double wetness) async {
+      var drops = 0;
+      for (var seed = 0; seed < 20; seed++) {
+        final glass = GlassController(
+          photo: await solidImage(300, 400, const Color(0xFF000000)),
+          random: Random(seed),
+        )..wetness = wetness;
+        glass.startStroke(const Offset(20, 100));
+        for (var x = 30.0; x < 280; x += 10) {
+          glass
+            ..extendStroke(Offset(x, 100))
+            ..tick(0.02);
+        }
+        glass.endStroke();
+        glass.addMark(StrokeMark(width: 20, start: const Offset(150, 200)));
+        drops += glass.marks.expand((mark) => mark.drops).length;
+        glass.dispose();
+      }
+      return drops;
+    }
+
+    final [none, few, usual, many] = [
+      for (final wetness in [0.0, 0.2, 0.5, 1.0]) await dropsAt(wetness),
+    ];
+    expect(none, 0);
+    expect(few, inExclusiveRange(usual * 0.2, usual * 0.7));
+    expect(many, greaterThan(usual * 2));
+  });
+
   test('a long scribble does not flood the glass', () async {
     final glass = await glassWith(5);
     var most = 0;
