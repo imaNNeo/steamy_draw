@@ -156,19 +156,24 @@ class SnowField {
           }
           // Traces stay in streaks along the way of the finger.
           final grain = _noise(_grains, column, row);
-          floor = max(floor, _kind.left * max(0, grain * 2.2 - 1.25));
+          final trace = _kind.left * max(0.0, grain * 2.2 - 1.25);
+          // Rubbing on takes the traces away as well.
+          floor = max(floor, min(trace, heights[i] * 0.93));
           final over = heights[i] - floor;
           if (over > 0) {
             pushed += over;
             heights[i] = floor;
           }
         } else if (far < reach) {
-          room += _heapAt(far, dx, dy, alongX, alongY, lump);
+          room +=
+              _heapAt(far, dx, dy, alongX, alongY, lump) * _hold(heights[i]);
         }
       }
     }
     if (pushed > 0.0001 && room > 0) {
-      final each = pushed * _kind.heaped / room;
+      // Where there is little snow around, little of it stays: the rest falls.
+      final around = min(1.0, room / _fullRoom(r));
+      final each = pushed * _kind.heaped * around / room;
       final most = _depth + 0.16 + _depth * 0.55;
       for (var row = top; row < bottom; row++) {
         for (var column = left; column < right; column++) {
@@ -179,15 +184,22 @@ class SnowField {
           if (far < 1 || far >= reach) continue;
           final i = row * width + column;
           final space = max(0.0, 1 - heights[i] / most);
-          final add =
-              each * _heapAt(far, dx, dy, alongX, alongY, lump) * space * 2;
-          heights[i] = min(1, heights[i] + min(add, 0.12));
+          final share =
+              _heapAt(far, dx, dy, alongX, alongY, lump) * _hold(heights[i]);
+          heights[i] = min(1, heights[i] + min(each * share * space, 0.12));
         }
       }
     }
     _stir(left, top, right, bottom);
     return pushed;
   }
+
+  /// Snow piles up on snow. From bare glass it falls off.
+  double _hold(double height) =>
+      ((height - 0.06) / (_depth * 0.6)).clamp(0.0, 1.0);
+
+  /// About what [_heapAt] adds up to around a finger with snow on all sides.
+  double _fullRoom(double r) => r * r * 1.1;
 
   /// Lumps with grains on them.
   double _roughness(int x, int y) =>
@@ -278,7 +290,7 @@ class SnowField {
 
   void _move(int from, int to, double much) {
     // Snow holds on to the edge of bare glass, or lines would close again.
-    final amount = much * (heights[to] < 0.05 ? 0.035 : 0.2);
+    final amount = much * (heights[to] < 0.05 ? 0.012 : 0.2);
     heights[from] -= amount;
     heights[to] += amount;
   }

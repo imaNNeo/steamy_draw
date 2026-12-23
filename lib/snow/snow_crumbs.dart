@@ -163,7 +163,7 @@ class SnowCrumbs {
   }
 
   /// A clump slides in fits and starts. It ploughs through the snow under it
-  /// and grows, and leaves a little of itself on bare glass.
+  /// and grows. Bare glass wears it off, but stays clean.
   void _slide(Crumb crumb, double seconds) {
     if (crumb._held > 0) {
       crumb._held -= seconds;
@@ -176,20 +176,10 @@ class SnowCrumbs {
     crumb.speedY = min(crumb.speedY, fastest + crumb.size * 3);
     crumb.speedX += _between(-1, 1) * 420 * seconds;
     crumb.speedX *= exp(-3 * seconds);
-    final before = crumb.y;
     crumb.y += crumb.speedY * seconds;
     crumb.x += crumb.speedX * seconds;
     crumb.turned = sin(crumb.y * 0.05 + crumb.shape * 9) * 0.35;
     if (isBare) {
-      // A thin smear, and it wears off.
-      if (_random.nextDouble() < 0.35) {
-        _field.heap(
-          crumb.x + _between(-0.5, 0.5) * crumb.size,
-          before,
-          crumb.size * 0.4,
-          0.012,
-        );
-      }
       crumb.size -= seconds * 0.5;
     } else {
       if (under > _field.depth * 0.8) {

@@ -30,6 +30,32 @@ void main() {
     });
   }
 
+  for (final kind in SnowKind.values) {
+    test('Rubbing on in ${kind.name} cleans, and never adds snow', () {
+      final field = SnowField(200, 200, kind);
+      double all() => field.heights.fold(0, (sum, height) => sum + height);
+      var before = all();
+      for (var time = 0; time < 5; time++) {
+        for (var y = 70.0; y <= 130; y += 15) {
+          field.wipe(60, y, 140, y, 18);
+          field.wipe(140, y, 60, y, 18);
+          final after = all();
+          expect(after, lessThanOrEqualTo(before + 0.01));
+          before = after;
+          field.settle();
+        }
+      }
+      while (!field.isResting) {
+        field.settle();
+      }
+      for (var y = 70.0; y <= 130; y += 3) {
+        for (var x = 65.0; x <= 135; x += 3) {
+          expect(field.at(x, y), lessThan(0.03));
+        }
+      }
+    });
+  }
+
   test('Saved snow comes back', () {
     final field = SnowField(60, 60, SnowKind.wet);
     final before = field.heights.toList(), saved = field.save();
