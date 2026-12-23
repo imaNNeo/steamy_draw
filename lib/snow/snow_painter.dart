@@ -3,6 +3,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
+import 'package:steamy_draw/editor/engine/bead_painter.dart';
+import 'package:steamy_draw/editor/engine/drop.dart';
 import 'package:steamy_draw/editor/engine/picture_image.dart';
 import 'package:steamy_draw/snow/snow_controller.dart';
 import 'package:steamy_draw/snow/snow_crumbs.dart';
@@ -42,6 +44,9 @@ class SnowyPhoto {
   /// The photo out of focus, for the light that comes through thin snow.
   final ui.Image soft;
 
+  /// The photo as it is seen through a drop.
+  late final ui.Image beadView = makeBeadView(image);
+
   /// How bright it is, 0 (night) to 1.
   final double day;
 
@@ -70,6 +75,8 @@ class SnowyPhoto {
   }
 
   void dispose() {
+    // Made only to be freed, if it was never painted. That is quick enough.
+    beadView.dispose();
     image.dispose();
     soft.dispose();
   }
@@ -104,6 +111,7 @@ class SnowPainter extends CustomPainter {
     }
     canvas.save();
     canvas.clipRect(Offset.zero & size);
+    _paintDrops(canvas, size);
     _paintCrumbs(canvas, size);
     canvas.restore();
   }
@@ -134,12 +142,7 @@ class SnowPainter extends CustomPainter {
 
   void _paintSnow(Canvas canvas, Size size, ui.Image field, double most) {
     final image = photo.image;
-    final cover = max(size.width / image.width, size.height / image.height);
-    final place = Rect.fromCenter(
-      center: size.center(Offset.zero),
-      width: image.width * cover,
-      height: image.height * cover,
-    );
+    final place = _placeOf(image, size);
     final kind = snow.kind;
     final shader = tools.shader;
     for (final (i, value) in [
@@ -166,6 +169,32 @@ class SnowPainter extends CustomPainter {
       shader.setImageSampler(i, picture, filterQuality: quality);
     }
     canvas.drawRect(Offset.zero & size, Paint()..shader = shader);
+  }
+
+  /// Where the photo is, so that it fills all of the screen.
+  static Rect _placeOf(ui.Image image, Size size) {
+    final cover = max(size.width / image.width, size.height / image.height);
+    return Rect.fromCenter(
+      center: size.center(Offset.zero),
+      width: image.width * cover,
+      height: image.height * cover,
+    );
+  }
+
+  void _paintDrops(Canvas canvas, Size size) {
+    final drops = snow.drops;
+    if (drops.isEmpty) return;
+    final place = _placeOf(photo.image, size);
+    canvas.save();
+    canvas.translate(place.left, place.top);
+    paintBeads(
+      canvas,
+      [for (final drop in drops) _MovedBead(drop, -place.topLeft)],
+      photo: place.size,
+      view: photo.beadView,
+      scale: pixelRatio,
+    );
+    canvas.restore();
   }
 
   void _paintCrumbs(Canvas canvas, Size size) {
@@ -223,4 +252,21 @@ class SnowPainter extends CustomPainter {
   @override
   bool shouldRepaint(SnowPainter old) =>
       old.snow != snow || old.photo != photo || old.pixelRatio != pixelRatio;
+}
+
+/// A drop as seen from the corner of the photo.
+class _MovedBead implements Bead {
+  _MovedBead(this._drop, this._by);
+
+  final Bead _drop;
+  final Offset _by;
+
+  @override
+  Offset get head => _drop.head + _by;
+  @override
+  Offset get heading => _drop.heading;
+  @override
+  double get radius => _drop.radius;
+  @override
+  double get size => _drop.size;
 }

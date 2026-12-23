@@ -14,7 +14,7 @@ import 'package:steamy_draw/editor/engine/picture_image.dart';
 /// real pixels one photo pixel takes.
 void paintBeads(
   Canvas canvas,
-  List<Drop> drops, {
+  List<Bead> drops, {
   required Size photo,
   required ui.Image view,
   required double scale,
@@ -128,7 +128,7 @@ ui.Image makeBeadView(ui.Image photo) {
 }
 
 /// The wide piece of the photo that shows, tiny, inside the bead.
-Rect _seenThrough(Drop drop, Size photo) {
+Rect _seenThrough(Bead drop, Size photo) {
   final width = min(drop.radius * 11, photo.width);
   final height = min(drop.radius * 15, photo.height);
   return Rect.fromLTWH(

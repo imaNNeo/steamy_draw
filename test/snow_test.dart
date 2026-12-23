@@ -57,6 +57,68 @@ void main() {
     });
   }
 
+  test('Wet snow leaves drops on bare glass, which come to rest', () {
+    final snow = SnowController(random: Random(4))
+      ..snowIn(kind: SnowKind.wet, size: const Size(390, 800));
+    void rub(double y) {
+      snow.touch(Offset(60, y));
+      for (var x = 70.0; x <= 320; x += 10) {
+        snow.wipe(Offset(x, y), 0.016);
+        snow.tick(0.016);
+      }
+      snow.lift();
+    }
+
+    for (var y = 100.0; y <= 500; y += 20) {
+      rub(y);
+    }
+    var lowest = 0.0;
+    var frames = 0;
+    while (snow.isMoving) {
+      snow.tick(0.016);
+      for (final drop in snow.drops) {
+        if (drop.isRunning) lowest = max(lowest, drop.head.dy);
+      }
+      expect(++frames, lessThan(3000));
+    }
+    expect(lowest, greaterThan(250));
+    expect(snow.drops.length, inInclusiveRange(10, 110));
+    final sizes = [for (final drop in snow.drops) drop.size]..sort();
+    expect(sizes.last, greaterThan(sizes.first * 2));
+
+    // A finger takes them along, and new snow covers them.
+    final before = snow.drops.toSet();
+    rub(300);
+    for (var i = 0; i < 20; i++) {
+      snow.tick(0.016);
+    }
+    final after = snow.drops.toSet();
+    for (final drop in before) {
+      final place = drop.head;
+      if ((place.dy - 300).abs() < 8 && place.dx > 70 && place.dx < 310) {
+        expect(after, isNot(contains(drop)));
+      }
+    }
+    snow.startOver();
+    expect(snow.drops, isEmpty);
+    snow.dispose();
+  });
+
+  test('There is no water on powder', () {
+    final snow = SnowController(random: Random(4))
+      ..snowIn(kind: SnowKind.powder, size: const Size(390, 800))
+      ..touch(const Offset(60, 200));
+    for (var x = 70.0; x <= 320; x += 10) {
+      snow.wipe(Offset(x, 200), 0.016);
+    }
+    snow.lift();
+    while (snow.isMoving) {
+      snow.tick(0.016);
+      expect(snow.drops, isEmpty);
+    }
+    snow.dispose();
+  });
+
   test('Saved snow comes back', () {
     final field = SnowField(60, 60, SnowKind.wet);
     final before = field.heights.toList(), saved = field.save();

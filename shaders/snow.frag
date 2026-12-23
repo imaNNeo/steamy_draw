@@ -17,7 +17,7 @@ uniform float uTall;
 // Where the eye is, sideways, 0 for straight ahead.
 uniform vec2 uEye;
 // Roughness of the surface, glitter, how fast snow gets opaque with thickness,
-// and how wet the glass is that was wiped.
+// and how wet the glass is right beside it.
 uniform vec4 uLook;
 // How bright the photo is, 0 to 1.
 uniform float uDay;
@@ -75,27 +75,6 @@ vec3 crystal(vec2 at) {
   return vec3(found.rg - 0.5, found.b);
 }
 
-// The glass with the photo behind it, and drops of melted snow on it.
-vec3 wetGlass(vec2 p) {
-  vec2 bend = (noise(p * 0.21).gb - 0.5) * 7.0 * uLook.w;
-  vec3 color = photo(p + bend);
-  vec2 cell = floor(p / 13.0);
-  vec4 any = texture(uNoise, (mod(cell * 5.0, kNoise) + 0.5) / kNoise);
-  vec2 random = fract(any.rb * vec2(23.3, 15.1));
-  float size = fract(any.g * 19.7);
-  float radius = 1.0 + 3.6 * size * size;
-  vec2 off = p - (cell + 0.36 + 0.28 * random) * 13.0;
-  off.x *= 1.12;
-  float far = length(off) / radius;
-  if (far < 1.0 && fract(any.r * 37.0) < 0.55 * uLook.w) {
-    // A drop shows what is behind it upside down.
-    vec3 through = photo(p - off * 7.0) * (1.15 - 0.55 * dot(off / radius, vec2(-0.3, -0.8)) * -1.0);
-    through += 0.75 * smoothstep(0.42, 0.1, length(off / radius - vec2(-0.32, -0.42)));
-    color = mix(color, through, smoothstep(1.0, 0.72, far));
-  }
-  return color;
-}
-
 void main() {
   vec2 p = FlutterFragCoord().xy;
 
@@ -132,7 +111,11 @@ void main() {
   // The photo under the snow.
   vec3 glass = vec3(0.0);
   // Nothing of it is seen through thick snow.
-  if (height < 0.3) glass = uLook.w > 0.0 ? wetGlass(p) : photo(p);
+  if (height < 0.3) {
+    // Right beside wet snow, a film of water bends what is behind it.
+    float film = uLook.w * smoothstep(0.02, 0.16, shaded.g);
+    glass = photo(p + (noise(p * 0.21).gb - 0.5) * 2.0 * film);
+  }
   glass *= mix(0.40, 1.0, lit) * mix(0.6, 1.0, open);
 
   // Slope of the snow, and of the grains on it. Where it was broken, it is

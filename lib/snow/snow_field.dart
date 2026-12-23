@@ -306,6 +306,7 @@ class SnowField {
     for (var y = top; y < bottom; y++) {
       for (var x = left; x < right; x++) {
         final i = y * width + x;
+        if (_kind.wetness == 1) _melt(x, y, i);
         final steep = _kind.slope * (0.55 + 0.9 * _noise(_lumps, x, y));
         _slide(i, i + 1, steep, steep);
         _slide(i, i + width, steep * 0.75, steep * 1.35);
@@ -315,6 +316,28 @@ class SnowField {
       }
     }
   }
+
+  /// Wet snow doesn't last in thin bits with bare glass all around.
+  void _melt(int x, int y, int i) {
+    const near = 5;
+    final height = heights[i];
+    if (height <= 0 || height > 0.25) return;
+    if (x < near || y < near || x >= width - near || y >= this.height - near) {
+      return;
+    }
+    if (heights[i - near] > _bare ||
+        heights[i + near] > _bare ||
+        heights[i - near * width] > _bare ||
+        heights[i + near * width] > _bare) {
+      return;
+    }
+    final left = max(0.0, height * 0.88 - 0.002);
+    heights[i] = left;
+    if (height - left > _moved) _moved = height - left;
+  }
+
+  /// Less snow than this can't be seen.
+  static const _bare = 0.01;
 
   /// [steep] is what holds from [a] to [b] and [back] the other way around.
   void _slide(int a, int b, double steep, double back) {

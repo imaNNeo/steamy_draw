@@ -8,6 +8,7 @@ import 'package:steamy_draw/snow/snow_crumbs.dart';
 import 'package:steamy_draw/snow/snow_field.dart';
 import 'package:steamy_draw/snow/snow_kind.dart';
 import 'package:steamy_draw/snow/snow_pictures.dart';
+import 'package:steamy_draw/snow/snow_water.dart';
 import 'package:steamy_draw/snow/sound/snow_sound.dart';
 
 /// Tells the painter that a new frame is due.
@@ -35,6 +36,7 @@ class SnowController extends ChangeNotifier {
   SnowKind _kind = SnowKind.powder;
   SnowField? _field;
   SnowCrumbs? _crumbs;
+  SnowWater? _water;
   ui.Size _size = ui.Size.zero;
   double _cell = 1;
   int _seed = 1;
@@ -45,6 +47,7 @@ class SnowController extends ChangeNotifier {
   /// Screen pixels that a cell takes.
   double get cell => _cell;
   List<Crumb> get crumbs => _crumbs?.all ?? const [];
+  Iterable<MeltDrop> get drops => _water?.drops ?? const [];
 
   /// Screen pixels that snow of height 1 stands out from the glass.
   double get tallness => (_size.shortestSide * 0.115).clamp(34.0, 64.0);
@@ -103,6 +106,12 @@ class SnowController extends ChangeNotifier {
     );
     // The last cells may stick out, which nobody can see.
     _crumbs = SnowCrumbs(field, _kind, _random);
+    _water = SnowWater(
+      random: _random,
+      heightAt: (place) => field.at(place.dx / _cell, place.dy / _cell),
+      size: _size,
+      wetness: _kind.wetness,
+    );
     _refresh();
   }
 
@@ -117,6 +126,7 @@ class SnowController extends ChangeNotifier {
     _finger = null;
     _field!.restore(_before.removeLast());
     _crumbs!.all.clear();
+    _water!.coverUp();
     _refresh();
     notifyListeners();
   }
@@ -127,7 +137,7 @@ class SnowController extends ChangeNotifier {
   /// cells and seconds.
   ui.Offset? _finger;
   ui.Offset _speed = ui.Offset.zero;
-  double _untilTick = 0;
+  double _untilTick = 0, _untilMelt = 0;
   final List<ui.Offset> _way = [];
 
   void touch(ui.Offset at) {
@@ -161,6 +171,11 @@ class SnowController extends ChangeNotifier {
     _crumbs!.fly(to.dx, to.dy, _speed.dx, _speed.dy, radius, loose);
     _finger = to;
     if ((to - _way.last).distance > radius) _way.add(to);
+    _untilMelt -= way.distance * _cell;
+    if (_untilMelt < 0) {
+      _untilMelt = 9;
+      _water!.melt(at, radius * _cell);
+    }
     if (_isLoud) {
       _sound.rub(_speed.distance * _cell / 900, snow);
     }
@@ -200,6 +215,7 @@ class SnowController extends ChangeNotifier {
     _finger = null;
     _sound.stop();
     _field!.wipe(_wiped.dx, _wiped.dy, finger.dx, finger.dy, _radius);
+    _water!.drip([for (final place in _way) place * _cell]);
     // Some of what was piled up is too heavy to stay.
     final field = _field!, crumbs = _crumbs!;
     final radius = _radius;
@@ -233,6 +249,13 @@ class SnowController extends ChangeNotifier {
     );
   }
 
+  /// How far snow of height 1 seems to be moved at a place. As in
+  /// `shaders/snow.frag`.
+  ui.Offset _leanAt(ui.Offset place) => ui.Offset(
+    ((place.dx / _size.width - 0.5) * 0.55 + eye.dx) * tallness,
+    ((place.dy / _size.height - 0.5) * 0.55 + eye.dy) * tallness,
+  );
+
   /// Share of the pixels that the phone can keep up with, 0.3 to 1.
   double get quality => _quality;
   double _quality = 1;
@@ -256,6 +279,7 @@ class SnowController extends ChangeNotifier {
   bool get isMoving =>
       !(_field?.isResting ?? true) ||
       crumbs.isNotEmpty ||
+      (_water?.isMoving ?? false) ||
       (eye - _eyeGoal).distance > 0.002;
 
   /// Moves everything on after a frame that took this long. Does nothing at all
@@ -273,6 +297,7 @@ class SnowController extends ChangeNotifier {
       if (_isLoud && _speed.distance * _cell < 60) _sound.stop();
     }
     _crumbs!.move(seconds);
+    _water!.move(seconds, _leanAt);
     field.settle();
     _refresh();
     _frames.next();
