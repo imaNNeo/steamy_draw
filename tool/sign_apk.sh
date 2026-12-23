@@ -104,14 +104,16 @@ sign_bundle() {
   name=$(basename "$bundle" .aab)
   [[ -f "${BUNDLE_SIGNER:-}" ]] || fail "BUNDLE_SIGNER is not the path of the bundlesigner jar"
 
-  java -jar "$BUNDLE_SIGNER" genbin --bundle "$bundle" --bin "$work/bin" \
+  # The tool names the .bin after the bundle, but only up to the first dot.
+  cp "$bundle" "$work/bundle.aab"
+  java -jar "$BUNDLE_SIGNER" genbin --bundle "$work/bundle.aab" --bin "$work/bin" \
     --v2-signing-enabled true --v3-signing-enabled false \
     --ks "$keystore" --ks-key-alias "$KEY_ALIAS" \
     --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD
 
   # Do what Bazaar does with the two files, and check every APK that comes out.
-  java -jar "$BUNDLE_SIGNER" signbundle --bundle "$bundle" \
-    --bin "$work/bin/$name.bin" --out "$work/apks"
+  java -jar "$BUNDLE_SIGNER" signbundle --bundle "$work/bundle.aab" \
+    --bin "$work/bin/bundle.bin" --out "$work/apks"
   apks=("$work/apks"/*.apk)
   ((${#apks[@]} > 0)) || fail "No APK could be made from $name.aab"
   for apk in "${apks[@]}"; do
@@ -119,9 +121,10 @@ sign_bundle() {
       fail "$(basename "$apk") from $name.aab is not signed with the store key"
   done
 
-  cp "$bundle" "$work/bin/$name.bin" "$out_dir/"
+  cp "$work/bundle.aab" "$out_dir/$name.aab"
+  cp "$work/bin/bundle.bin" "$out_dir/$name.bin"
   chmod 644 "$out_dir/$name.aab" "$out_dir/$name.bin"
-  rm -rf "$work/bin" "$work/apks"
+  rm -rf "$work/bundle.aab" "$work/bin" "$work/apks"
   echo "Signed $name.aab and verified the ${#apks[@]} APKs made from it"
 }
 
