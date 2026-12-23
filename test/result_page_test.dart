@@ -118,11 +118,11 @@ void main() {
     outlet.onOpenGallery = () async => opened = true;
     await open(tester);
 
-    final picture = tester.getRect(find.byType(Image));
+    final button = tester.getRect(find.byType(FilledButton).last);
     await tap(tester, AppTexts.save);
     expect(find.text(AppTexts.savedInGallery), findsOneWidget);
     expect(find.text(AppTexts.saved), findsOneWidget);
-    expect(tester.getRect(find.byType(Image)), picture);
+    expect(tester.getRect(find.byType(FilledButton).last), button);
 
     await tap(tester, AppTexts.openGallery);
     expect(opened, isTrue);
@@ -326,6 +326,11 @@ void main() {
 
   testWidgets('the picture gets its room in half a screen', (tester) async {
     await open(tester, size: const Size(360, 380));
-    expect(tester.getSize(find.byType(Image)).shortestSide, greaterThan(150));
+    // The picture itself never decodes here.
+    final room = find.ancestor(
+      of: find.byType(Image),
+      matching: find.byType(Center),
+    );
+    expect(tester.getSize(room.first).shortestSide, greaterThan(150));
   });
 }
