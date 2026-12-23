@@ -46,10 +46,14 @@ class SnowController extends ChangeNotifier {
   double get cell => _cell;
   List<Crumb> get crumbs => _crumbs?.all ?? const [];
 
-  /// The field as a picture. It may be a frame behind.
-  ui.Image? get picture => _picture;
-  ui.Image? _picture;
+  /// Screen pixels that snow of height 1 stands out from the glass.
+  double get tallness => (_size.shortestSide * 0.115).clamp(34.0, 64.0);
+
+  /// The field as a picture, and its highest snow. It may be a frame behind.
+  ({ui.Image field, double most})? get picture => _picture;
+  ({ui.Image field, double most})? _picture;
   bool _isDrawingPicture = false;
+  static bool _canShowAtOnce = !kIsWeb;
 
   final List<Uint16List> _before = [];
   bool get canUndo => _before.isNotEmpty;
@@ -94,6 +98,7 @@ class SnowController extends ChangeNotifier {
       (_size.width / _cell).ceil(),
       (_size.height / _cell).ceil(),
       _kind,
+      tallness: tallness / _cell,
       seed: _seed++,
     );
     // The last cells may stick out, which nobody can see.
@@ -247,7 +252,8 @@ class SnowController extends ChangeNotifier {
     }
   }
 
-  bool get _isMoving =>
+  /// Whether there is anything for [tick] to do.
+  bool get isMoving =>
       !(_field?.isResting ?? true) ||
       crumbs.isNotEmpty ||
       (eye - _eyeGoal).distance > 0.002;
@@ -256,7 +262,7 @@ class SnowController extends ChangeNotifier {
   /// once the snow lies still.
   void tick(double frameSeconds) {
     final field = _field;
-    if (field == null || !_isMoving) return;
+    if (field == null || !isMoving) return;
     _keepUp(min(frameSeconds, 0.1));
     // After a pause, the snow goes on from where it was.
     final seconds = frameSeconds.clamp(0.001, 0.04);
@@ -276,19 +282,39 @@ class SnowController extends ChangeNotifier {
     final field = _field;
     if (field == null || !field.hasChanged || _isDrawingPicture) return;
     field.paint();
+    final most = field.most;
+    if (_canShowAtOnce) {
+      // In this very frame, so that the snow keeps up with the finger.
+      try {
+        final image = ui.decodeImageFromPixelsSync(
+          field.pixels,
+          field.width,
+          field.height * 2,
+          ui.PixelFormat.rgba8888,
+        );
+        return _show(image, most);
+      } catch (_) {
+        // Only Impeller can, and some old phones don't paint with it.
+        _canShowAtOnce = false;
+      }
+    }
     _isDrawingPicture = true;
-    final picture = await imageFromPixels(
+    final image = await imageFromPixels(
       field.pixels,
       field.width,
-      field.height,
+      field.height * 2,
     );
     _isDrawingPicture = false;
-    if (_isDisposed) return picture.dispose();
-    _picture?.dispose();
-    _picture = picture;
-    _frames.next();
+    if (_isDisposed) return image.dispose();
+    _show(image, most);
     // Whatever happened meanwhile.
     return _refresh();
+  }
+
+  void _show(ui.Image image, double most) {
+    _picture?.field.dispose();
+    _picture = (field: image, most: most);
+    _frames.next();
   }
 
   bool _isDisposed = false;
@@ -296,7 +322,7 @@ class SnowController extends ChangeNotifier {
   @override
   void dispose() {
     _isDisposed = true;
-    _picture?.dispose();
+    _picture?.field.dispose();
     _sound.dispose();
     _frames.dispose();
     super.dispose();

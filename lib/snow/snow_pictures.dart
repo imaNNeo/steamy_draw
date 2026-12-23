@@ -37,6 +37,47 @@ Future<ui.Image> makeGrains() {
   return imageFromPixels(pixels, size, size);
 }
 
+/// Crystals of ice next to each other, seamless. See `shaders/snow.frag`.
+///
+/// Finding the crystal at a place takes long, so it is not done while wiping.
+Future<ui.Image> makeCrystals() {
+  const size = 512, cells = 24;
+  final random = Random(12);
+  Float64List any() => Float64List.fromList([
+    for (var i = 0; i < cells * cells; i++) random.nextDouble(),
+  ]);
+  final placeX = any(), placeY = any(), turnX = any(), turnY = any();
+  final pixels = Uint8List(size * size * 4);
+  for (var row = 0; row < size; row++) {
+    final y = (row + 0.5) * cells / size, cellY = y.floor();
+    for (var column = 0; column < size; column++) {
+      final x = (column + 0.5) * cells / size, cellX = x.floor();
+      var nearest = 9.0, second = 9.0, found = 0;
+      for (var v = cellY - 1; v <= cellY + 1; v++) {
+        for (var u = cellX - 1; u <= cellX + 1; u++) {
+          final cell = (v + cells) % cells * cells + (u + cells) % cells;
+          final awayX = u + placeX[cell] - x, awayY = v + placeY[cell] - y;
+          final far = awayX * awayX + awayY * awayY;
+          if (far < nearest) {
+            second = nearest;
+            nearest = far;
+            found = cell;
+          } else if (far < second) {
+            second = far;
+          }
+        }
+      }
+      final i = (row * size + column) * 4;
+      final border = 1 - min(1, (sqrt(second) - sqrt(nearest)) * 5);
+      pixels[i] = (turnX[found] * 255).toInt();
+      pixels[i + 1] = (turnY[found] * 255).toInt();
+      pixels[i + 2] = (border * 255).toInt();
+      pixels[i + 3] = 255;
+    }
+  }
+  return imageFromPixels(pixels, size, size);
+}
+
 /// Side of the picture of one crumb, and how many there are in a row.
 const crumbSide = 64, crumbShapes = 6;
 

@@ -1,12 +1,13 @@
 import 'dart:math';
-import 'dart:ui';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:steamy_draw/snow/snow_controller.dart';
 import 'package:steamy_draw/snow/snow_crumbs.dart';
 import 'package:steamy_draw/snow/snow_field.dart';
 import 'package:steamy_draw/snow/snow_kind.dart';
 import 'package:steamy_draw/snow/snow_painter.dart';
+import 'package:steamy_draw/snow/snow_view.dart';
 import 'package:steamy_draw/snow/sound/snow_crunch.dart';
 
 import 'helpers.dart';
@@ -151,5 +152,33 @@ void main() {
       photo.dispose();
       tools.dispose();
     });
+  });
+
+  testWidgets('No frames are made once the snow lies still', (tester) async {
+    late final SnowTools tools;
+    late final SnowyPhoto photo;
+    await tester.runAsync(() async {
+      tools = await SnowTools.load();
+      photo = await SnowyPhoto.of(
+        await solidImage(30, 60, const Color(0xFFC00000)),
+      );
+    });
+    final snow = SnowController(random: Random(1));
+    await tester.pumpWidget(SnowView(snow: snow, photo: photo, tools: tools));
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    final finger = await tester.startGesture(const Offset(200, 300));
+    for (var i = 0; i < 10; i++) {
+      await finger.moveBy(const Offset(20, 0));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(tester.binding.hasScheduledFrame, isTrue);
+    await finger.up();
+    // Fails if that never ends.
+    await tester.pumpAndSettle(const Duration(milliseconds: 16));
+    expect(snow.canUndo, isTrue);
+    await tester.pumpWidget(const SizedBox());
+    snow.dispose();
+    photo.dispose();
+    tools.dispose();
   });
 }

@@ -10,16 +10,17 @@ import 'package:steamy_draw/snow/snow_pictures.dart';
 
 /// What stays the same for all snow: the program and its small pictures.
 class SnowTools {
-  SnowTools._(this.shader, this.grains, this.crumbs);
+  SnowTools._(this.shader, this.grains, this.crystals, this.crumbs);
 
   final ui.FragmentShader shader;
-  final ui.Image grains, crumbs;
+  final ui.Image grains, crystals, crumbs;
 
   static Future<SnowTools> load() async {
     final program = await ui.FragmentProgram.fromAsset('shaders/snow.frag');
     return SnowTools._(
       program.fragmentShader(),
       await makeGrains(),
+      await makeCrystals(),
       await makeCrumbs(),
     );
   }
@@ -27,6 +28,7 @@ class SnowTools {
   void dispose() {
     shader.dispose();
     grains.dispose();
+    crystals.dispose();
     crumbs.dispose();
   }
 }
@@ -89,20 +91,16 @@ class SnowPainter extends CustomPainter {
   /// The shader looks many times per pixel, so it gets no more than this many.
   static const _mostPixels = 1.7e6;
 
-  /// Screen pixels that snow of height 1 stands out from the glass.
-  static double tallnessOn(Size size) =>
-      (size.shortestSide * 0.115).clamp(34.0, 64.0);
-
   @override
   void paint(Canvas canvas, Size size) {
-    final field = snow.picture;
+    final (:field, :most) = snow.picture ?? (field: null, most: 0.0);
     if (field == null || size.isEmpty) return;
     if (kIsWeb) {
       // Browsers copy a picture of a frame back from the GPU, which takes far
       // too long. The page itself has fewer pixels there.
-      _paintSnow(canvas, size, field);
+      _paintSnow(canvas, size, field, most);
     } else {
-      _paintSmaller(canvas, size, field);
+      _paintSmaller(canvas, size, field, most);
     }
     canvas.save();
     canvas.clipRect(Offset.zero & size);
@@ -111,7 +109,7 @@ class SnowPainter extends CustomPainter {
   }
 
   /// Paints no more pixels than the phone can keep up with.
-  void _paintSmaller(Canvas canvas, Size size, ui.Image field) {
+  void _paintSmaller(Canvas canvas, Size size, ui.Image field, double most) {
     final area = size.width * size.height;
     final scale = min(pixelRatio, sqrt(_mostPixels * snow.quality / area));
     final whole = drawImageSync(
@@ -119,7 +117,7 @@ class SnowPainter extends CustomPainter {
       (size.height * scale).ceil(),
       (canvas) {
         canvas.scale(scale);
-        _paintSnow(canvas, size, field);
+        _paintSnow(canvas, size, field, most);
       },
     );
     canvas.save();
@@ -134,7 +132,7 @@ class SnowPainter extends CustomPainter {
     whole.dispose();
   }
 
-  void _paintSnow(Canvas canvas, Size size, ui.Image field) {
+  void _paintSnow(Canvas canvas, Size size, ui.Image field, double most) {
     final image = photo.image;
     final cover = max(size.width / image.width, size.height / image.height);
     final place = Rect.fromCenter(
@@ -146,14 +144,15 @@ class SnowPainter extends CustomPainter {
     final shader = tools.shader;
     for (final (i, value) in [
       // All of the field, of which the last cells stick out.
-      ...[field.width * snow.cell, field.height * snow.cell],
+      ...[field.width * snow.cell, field.height / 2 * snow.cell],
       ...[place.left, place.top, place.width, place.height],
       snow.cell,
-      tallnessOn(size),
+      snow.tallness,
       ...[snow.eye.dx, snow.eye.dy],
       ...[kind.grain, kind.glitter, kind.opacity, kind.wetness],
       photo.day,
       kind.ice,
+      most,
     ].indexed) {
       shader.setFloat(i, value);
     }
@@ -162,6 +161,7 @@ class SnowPainter extends CustomPainter {
       (image, FilterQuality.medium),
       (photo.soft, FilterQuality.low),
       (tools.grains, FilterQuality.low),
+      (tools.crystals, FilterQuality.low),
     ].indexed) {
       shader.setImageSampler(i, picture, filterQuality: quality);
     }

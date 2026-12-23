@@ -24,22 +24,41 @@ uniform float uDay;
 // How icy the snow is: 0 for flakes, 1 for a crust of crystals.
 uniform float uIce;
 
-// Height in red, its slope across in green and down in blue.
+// The highest snow there is.
+uniform float uMost;
+
+// Two pictures, one above the other. First the height in red, its slope across
+// in green and down in blue. Then how much of the light reaches the snow in
+// red, and how much is around it that hides the sky in green.
 uniform sampler2D uField;
 uniform sampler2D uPhoto;
 uniform sampler2D uSoftPhoto;
 // Soft noise in red, and its slope across in green and down in blue.
 uniform sampler2D uNoise;
+// Crystals next to each other, each turned its own way in red and green. Blue is
+// how near the border to the next one is.
+uniform sampler2D uCrystals;
 
 out vec4 fragColor;
 
 // From the upper left, low enough to throw shadows.
 const vec3 kLight = vec3(-0.50, -0.62, 0.605);
 const float kNoise = 256.0;
-const int kSteps = 10;
-const int kShadowSteps = 7;
+const float kCrystals = 24.0;
+const int kSteps = 7;
 
-float tall(vec2 p) { return texture(uField, p / uSize).r; }
+// Neither of the two pictures may show at the border of the other.
+vec4 field(vec2 p) {
+  vec2 uv = p / uSize;
+  return texture(uField, vec2(uv.x, min(uv.y * 0.5, 0.5 - 0.25 * uCell / uSize.y)));
+}
+
+vec4 shade(vec2 p) {
+  vec2 uv = p / uSize;
+  return texture(uField, vec2(uv.x, 0.5 + max(uv.y * 0.5, 0.25 * uCell / uSize.y)));
+}
+
+float tall(vec2 p) { return field(p).r; }
 
 vec4 noise(vec2 at) { return texture(uNoise, fract(at / kNoise)); }
 
@@ -51,30 +70,9 @@ vec3 softPhoto(vec2 p) {
   return texture(uSoftPhoto, (p - uPhotoPlace.xy) / uPhotoPlace.zw).rgb;
 }
 
-// Crystals next to each other, each turned its own way. Gives the way in x and
-// y, and how near the border to the next one is in z, 0 to 1.
-vec3 crystal(vec2 p) {
-  vec2 at = floor(p);
-  vec2 within = p - at;
-  float nearest = 9.0, second = 9.0;
-  vec2 turned = vec2(0.0);
-  for (int y = -1; y <= 1; y++) {
-    for (int x = -1; x <= 1; x++) {
-      vec2 cell = vec2(float(x), float(y));
-      vec4 any = texture(uNoise, (mod((at + cell) * 7.0, kNoise) + 0.5) / kNoise);
-      vec2 random = fract(any.rg * vec2(13.7, 9.3));
-      vec2 way = cell + random - within;
-      float far = dot(way, way);
-      if (far < nearest) {
-        second = nearest;
-        nearest = far;
-        turned = fract(any.br * vec2(17.1, 11.9)) - 0.5;
-      } else if (far < second) {
-        second = far;
-      }
-    }
-  }
-  return vec3(turned, 1.0 - clamp((sqrt(second) - sqrt(nearest)) * 5.0, 0.0, 1.0));
+vec3 crystal(vec2 at) {
+  vec3 found = texture(uCrystals, fract(at / kCrystals)).rgb;
+  return vec3(found.rg - 0.5, found.b);
 }
 
 // The glass with the photo behind it, and drops of melted snow on it.
@@ -103,11 +101,11 @@ void main() {
 
   // Snow that is nearer to the eye appears further out.
   vec2 lean = ((p / uSize - 0.5) * 0.55 + uEye) * uTall;
-  float z = 1.0;
-  float above = 1.0 - tall(p - lean);
+  float z = uMost;
+  float above = uMost - tall(p - lean * uMost);
   if (above > 0.0) {
     for (int i = 1; i <= kSteps; i++) {
-      float next = 1.0 - float(i) / float(kSteps);
+      float next = uMost * (1.0 - float(i) / float(kSteps));
       float gap = next - tall(p - lean * next);
       if (gap <= 0.0) {
         z = mix(next, z, gap / min(gap - above, -0.0001));
@@ -118,31 +116,18 @@ void main() {
     }
   }
   vec2 q = p - lean * z;
-  vec4 field = texture(uField, q / uSize);
-  float height = field.r;
+  vec4 here = field(q);
+  float height = here.r;
 
   vec4 coarse = noise(q * 0.83);
   vec4 fine = noise(q * 2.6 + 71.0);
 
-  // Shadow of whatever stands between here and the light.
-  vec2 toLight = kLight.xy / kLight.z * uTall;
-  float lit = 1.0;
-  float from = z + 0.012;
-  for (int i = 1; i <= kShadowSteps; i++) {
-    float up = (float(i) - 0.6 * fine.g) / float(kShadowSteps) * 0.5;
-    float over = tall(q + toLight * up) - from - up;
-    lit = min(lit, 1.0 - over / (0.035 + up * 0.35));
-  }
-  lit = clamp(lit, 0.0, 1.0);
-
+  // Shadows were worked out along with the snow, because they only change when
+  // it moves. The grains make their edges a little rough.
+  vec4 shaded = shade(q + (fine.gb - 0.5) * 2.0);
+  float lit = shaded.r;
   // Less of the sky reaches down into a groove.
-  float walls = 0.0;
-  float reach = uTall * 0.30;
-  walls += max(0.0, tall(q + vec2(reach, reach * 0.3)) - z);
-  walls += max(0.0, tall(q - vec2(reach, reach * 0.3)) - z);
-  walls += max(0.0, tall(q + vec2(-reach * 0.3, reach)) - z);
-  walls += max(0.0, tall(q - vec2(-reach * 0.3, reach)) - z);
-  float open = 1.0 / (1.0 + walls * 1.1);
+  float open = 1.0 / (1.0 + shaded.g * 4.4);
 
   // The photo under the snow.
   vec3 glass = vec3(0.0);
@@ -152,7 +137,7 @@ void main() {
 
   // Slope of the snow, and of the grains on it. Where it was broken, it is
   // much rougher than where it fell.
-  vec2 slope = (field.gb - 0.50196) * uTall / uCell;
+  vec2 slope = (here.gb - 0.50196) * uTall / uCell;
   float broken = smoothstep(0.25, 1.1, length(slope));
   vec2 grain = (coarse.gb - 0.5) * mix(0.35, 1.5, broken) +
                (fine.gb - 0.5) * mix(0.75, 1.1, broken);

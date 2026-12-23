@@ -22,22 +22,24 @@ class SnowView extends StatefulWidget {
 
 class _SnowViewState extends State<SnowView>
     with SingleTickerProviderStateMixin {
-  late final Ticker _ticker = createTicker(_onTick)..start();
+  late final Ticker _ticker = createTicker(_onTick);
   Duration _last = Duration.zero;
 
   int? _pointer;
   Duration _touchedAt = Duration.zero;
 
-  @override
-  void initState() {
-    super.initState();
-    _ticker;
+  /// Frames are only made while something moves, which saves the battery.
+  void _wake() {
+    if (_ticker.isActive || !widget.snow.isMoving) return;
+    _last = Duration.zero;
+    _ticker.start();
   }
 
   void _onTick(Duration now) {
     final seconds = (now - _last).inMicroseconds / 1e6;
     _last = now;
     widget.snow.tick(seconds);
+    if (!widget.snow.isMoving && _pointer == null) _ticker.stop();
   }
 
   @override
@@ -50,6 +52,7 @@ class _SnowViewState extends State<SnowView>
     if (event.pointer != _pointer) return;
     _pointer = null;
     widget.snow.lift();
+    _wake();
   }
 
   @override
@@ -58,19 +61,24 @@ class _SnowViewState extends State<SnowView>
       widget.snow.snowIn(size: constraints.biggest);
       return Listener(
         behavior: HitTestBehavior.opaque,
-        onPointerHover: (event) => widget.snow.lookFrom(event.localPosition),
+        onPointerHover: (event) {
+          widget.snow.lookFrom(event.localPosition);
+          _wake();
+        },
         onPointerDown: (event) {
           // Browsers may lose track of a finger, so a new one always counts.
           if (_pointer != null) widget.snow.lift();
           _pointer = event.pointer;
           _touchedAt = event.timeStamp;
           widget.snow.touch(event.localPosition);
+          _wake();
         },
         onPointerMove: (event) {
           if (event.pointer != _pointer) return;
           final seconds = (event.timeStamp - _touchedAt).inMicroseconds / 1e6;
           _touchedAt = event.timeStamp;
           widget.snow.wipe(event.localPosition, seconds);
+          _wake();
         },
         onPointerUp: _onUp,
         onPointerCancel: _onUp,

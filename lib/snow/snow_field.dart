@@ -14,9 +14,10 @@ class SnowField {
     this.height,
     this._kind, {
     double? depth,
+    this.tallness = 36,
     this._seed = 1,
   }) : heights = Float32List(width * height),
-       pixels = Uint8List(width * height * 4),
+       pixels = Uint8List(width * height * 8),
        _depth = depth ?? _kind.depth {
     _lieDown();
   }
@@ -24,7 +25,11 @@ class SnowField {
   final int width, height;
   final Float32List heights;
 
-  /// [heights] and their slopes as a picture, see `shaders/snow.frag`.
+  /// How many cells a height of 1 is as long as.
+  final double tallness;
+
+  /// [heights] and their slopes as a picture, and below it their light and
+  /// shadow as another. See `shaders/snow.frag`.
   final Uint8List pixels;
 
   final int _seed;
@@ -58,7 +63,7 @@ class SnowField {
 
   /// The field is looked after in tiles, so that a crumb that lands far away
   /// costs no more than one nearby.
-  static const _tile = 32;
+  static const _tile = 16;
   late final int _across = (width + _tile - 1) ~/ _tile;
   late final int _down = (height + _tile - 1) ~/ _tile;
 
@@ -68,6 +73,13 @@ class SnowField {
   /// Which tiles [pixels] are out of date in.
   late final Uint8List _changed = Uint8List(_across * _down);
   bool _hasChanged = false;
+
+  /// Which tiles lie in another light because of that.
+  late final Uint8List _relit = Uint8List(_across * _down);
+
+  /// At least as high as the highest snow.
+  double get most => _most;
+  double _most = 0;
   bool get hasChanged => _hasChanged;
 
   bool isResting = true;
@@ -87,7 +99,9 @@ class SnowField {
     // Snow gathers on the lower edge and in the corners of a window.
     final down = y / height;
     final aside = (x / width - 0.5).abs() * 2;
-    final gathered = 0.22 * pow(down, 5) + 0.10 * pow(aside, 4);
+    final gathered =
+        0.22 * down * down * down * down * down +
+        0.10 * aside * aside * aside * aside;
     return (_depth *
             (0.94 + 0.5 * drift + 0.10 * _kind.lumps * lump + gathered))
         .clamp(0.0, 1.0);
@@ -268,14 +282,23 @@ class SnowField {
       for (var column = 0; column < _across; column++) {
         final tile = row * _across + column;
         if (_restless[tile] == 0) continue;
+        isResting = false;
+        _moved = 0;
+        _settleTile(column * _tile, row * _tile);
+        if (_moved < _unseen) {
+          _restless[tile] = 0;
+          continue;
+        }
         _restless[tile]--;
         _changed[tile] = 1;
-        isResting = false;
-        _settleTile(column * _tile, row * _tile);
+        _hasChanged = true;
       }
     }
-    _hasChanged = true;
   }
+
+  /// The most that slid anywhere in a tile, and how little nobody sees.
+  double _moved = 0;
+  static const _unseen = 0.0015;
 
   void _settleTile(int left, int top) {
     final right = min(width - 1, left + _tile);
@@ -308,6 +331,7 @@ class SnowField {
     final amount = much * (heights[to] < 0.05 ? 0.012 : 0.2);
     heights[from] -= amount;
     heights[to] += amount;
+    if (amount > _moved) _moved = amount;
   }
 
   /// Brings [pixels] up to date.
@@ -327,12 +351,140 @@ class SnowField {
           min(width, left + _tile + 2),
           min(height, top + _tile + 2),
         );
+        _markRelit(left, top);
+      }
+    }
+    _lightTiles();
+  }
+
+  void _lightTiles() {
+    for (var row = 0; row < _down; row++) {
+      for (var column = 0; column < _across; column++) {
+        final tile = row * _across + column;
+        if (_relit[tile] == 0) continue;
+        _relit[tile] = 0;
+        final left = column * _tile, top = row * _tile;
+        _light(left, top, min(width, left + _tile), min(height, top + _tile));
       }
     }
   }
 
+  /// The light comes from the upper left, so shadows fall to the lower right.
+  void _markRelit(int left, int top) {
+    final around = _skyFar + 2, shadow = _shadowFar + 2;
+    final lastColumn = min(width - 1, left + _tile + shadow) ~/ _tile;
+    final lastRow = min(height - 1, top + _tile + shadow) ~/ _tile;
+    for (var y = max(0, top - around) ~/ _tile; y <= lastRow; y++) {
+      for (var x = max(0, left - around) ~/ _tile; x <= lastColumn; x++) {
+        _relit[y * _across + x] = 1;
+      }
+    }
+  }
+
+  /// Towards the light, for a height of 1. As in `shaders/snow.frag`.
+  static const _lightX = -0.50 / 0.605, _lightY = -0.62 / 0.605;
+  static const _shadowSteps = 7, _shadowTop = 0.5;
+
+  /// Cells to look at on the way to the light, and how high the light is there.
+  late final Int32List _stepX = Int32List(_shadowSteps);
+  late final Int32List _stepY = Int32List(_shadowSteps);
+  late final Float64List _stepUp = _makeSteps();
+  late final int _shadowFar = (-_lightY * tallness * _shadowTop).ceil();
+  late final int _skyFar = max(1, (tallness * 0.30).round());
+
+  Float64List _makeSteps() {
+    final ups = Float64List(_shadowSteps);
+    for (var i = 0; i < _shadowSteps; i++) {
+      final up = (i + 0.7) / _shadowSteps * _shadowTop;
+      final x = _stepX[i] = (_lightX * up * tallness).round();
+      final y = _stepY[i] = (_lightY * up * tallness).round();
+      // How high the light really is above that whole cell.
+      ups[i] = max(
+        0.01,
+        (x * _lightX + y * _lightY) /
+            (tallness * (_lightX * _lightX + _lightY * _lightY)),
+      );
+    }
+    return ups;
+  }
+
+  /// Works out shadows, and how much of the sky is hidden by snow around.
+  void _light(int left, int top, int right, int bottom) {
+    final heights = this.heights, pixels = this.pixels;
+    final width = this.width, height = this.height;
+    final ups = _stepUp;
+    final far = _skyFar, near = (far * 0.3).round();
+    final margin = max(far, _shadowFar) + 1;
+    final isInside =
+        left >= margin &&
+        top >= margin &&
+        right <= width - margin &&
+        bottom <= height - margin;
+    final dark = _dark..fillRange(0, _dark.length, 0);
+    final walls = _walls..fillRange(0, _walls.length, 0);
+
+    // One place to look at after the other, each for all cells: such simple
+    // loops are what phones are quickest at.
+    void look(int byX, int byY, double up, double soft, Float32List found) {
+      final by = byY * width + byX, addsUp = soft == 0;
+      var n = 0;
+      for (var y = top; y < bottom; y++) {
+        final end = y * width + right;
+        var cell = y * width + left;
+        if (isInside) {
+          if (addsUp) {
+            for (; cell < end; cell++, n++) {
+              final over = heights[cell + by] - heights[cell];
+              if (over > 0) found[n] += over;
+            }
+          } else {
+            for (; cell < end; cell++, n++) {
+              final over = (heights[cell + by] - heights[cell] - up) * soft;
+              if (over > found[n]) found[n] = over;
+            }
+          }
+          continue;
+        }
+        // Beyond the border, the snow goes on as it is there.
+        final thereRow = (y + byY).clamp(0, height - 1) * width;
+        for (var x = left; x < right; x++, cell++, n++) {
+          final there = heights[thereRow + (x + byX).clamp(0, width - 1)];
+          final over = there - heights[cell] - up;
+          if (over <= 0) continue;
+          found[n] = addsUp ? found[n] + over : max(found[n], over * soft);
+        }
+      }
+    }
+
+    for (var i = 0; i < _shadowSteps; i++) {
+      final soft = 1 / (0.035 + ups[i] * 0.35);
+      look(_stepX[i], _stepY[i], ups[i] + 0.012, soft, dark);
+    }
+    look(far, near, 0, 0, walls);
+    look(-far, -near, 0, 0, walls);
+    look(-near, far, 0, 0, walls);
+    look(near, -far, 0, 0, walls);
+
+    var n = 0;
+    for (var y = top; y < bottom; y++) {
+      var i = ((height + y) * width + left) * 4;
+      for (var x = left; x < right; x++, i += 4, n++) {
+        final shadow = dark[n];
+        pixels[i] = shadow >= 1 ? 0 : (255.5 - shadow * 255).toInt();
+        // Four walls of 1 are the most.
+        pixels[i + 1] = (walls[n] * 63.75 + 0.5).toInt();
+        pixels[i + 3] = 255;
+      }
+    }
+  }
+
+  /// For the cells of one tile.
+  final Float32List _dark = Float32List(_tile * _tile);
+  final Float32List _walls = Float32List(_tile * _tile);
+
   void _paint(int left, int top, int right, int bottom) {
     final heights = this.heights, pixels = this.pixels, width = this.width;
+    var most = _most;
     for (var y = top; y < bottom; y++) {
       final row = y * width;
       final above = y == 0 ? row : row - width;
@@ -343,7 +495,9 @@ class SnowField {
         final after = x == width - 1 ? x : x + 1;
         // Heights are 0 to 1, so nothing can get out of the range of a byte.
         // Half the difference of two cells: a slope of 0.5 is the most.
-        pixels[i] = (heights[row + x] * 255 + 0.5).toInt();
+        final here = heights[row + x];
+        if (here > most) most = here;
+        pixels[i] = (here * 255 + 0.5).toInt();
         pixels[i +
             1] = (128.5 + (heights[row + after] - heights[row + before]) * 127)
             .toInt();
@@ -352,10 +506,14 @@ class SnowField {
         pixels[i + 3] = 255;
       }
     }
+    _most = min(1, most);
   }
 
   void _paintAll() {
+    _most = 0;
     _paint(0, 0, width, height);
+    _relit.fillRange(0, _relit.length, 1);
+    _lightTiles();
     _hasChanged = true;
   }
 
