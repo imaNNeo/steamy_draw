@@ -1,0 +1,197 @@
+name: Signed release
+
+# Builds the app and signs it with the store key. Start it from the Actions tab
+# with "Run workflow", and pick the branch to build in "ref". It makes:
+#   - signed-bundle: the .aab and .bin files that Cafe Bazaar asks for
+#   - signed-apk-*: APKs to install by hand
+#
+# Bazaar wants the .aab without a signature. The .bin holds the signatures of
+# the APKs that Bazaar makes from exactly that .aab, so keep the two together.
+#
+# The app and Bazaar's signing tool are built in jobs that have no access to the
+# key. Only the last job, which runs nothing but tool/sign_apk.sh, gets to use it.
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag or commit to build
+        required: true
+        default: master
+
+permissions:
+  contents: read
+
+env:
+  # Certificate of the key that signed the app on Cafe Bazaar. It is public:
+  # every copy of the app carries it.
+  EXPECTED_CERT_SHA256: 90:8B:A2:DE:81:3D:26:C1:33:EF:A8:F7:69:03:68:81:3D:E4:10:16:5A:63:10:78:88:77:88:E2:14:1B:84:00
+
+jobs:
+  check-key:
+    name: Check the key
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Open the key and compare it with the store's
+        run: tool/sign_apk.sh check
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+
+  build:
+    name: Build
+    needs: check-key
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          channel: stable
+          flutter-version: 3.50.4
+      - run: flutter pub get --enforce-lockfile
+      # Not --split-per-abi: it raises the version code by 1000 or more, and a
+      # phone with such a build could not update to the store version any more.
+      - name: Build the APKs
+        run: |
+          version=$(sed -n 's/^version: *\([^+ ]*\).*/\1/p' pubspec.yaml)
+          name="foggy-draw-$version-$(git rev-parse --short HEAD)"
+          mkdir unsigned
+          flutter build apk --release --target-platform android-arm64
+          cp build/app/outputs/flutter-apk/app-release.apk "unsigned/$name-arm64.apk"
+          flutter build apk --release
+          cp build/app/outputs/flutter-apk/app-release.apk "unsigned/$name-all-phones.apk"
+      # Carries only the debug signature, for the next job.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: not-signed-for-store
+          path: unsigned/*.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  build-bundle:
+    name: Build the bundle
+    needs: check-key
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          channel: stable
+          flutter-version: 3.50.4
+      - run: flutter pub get --enforce-lockfile
+      - name: Build the bundle
+        run: |
+          version=$(sed -n 's/^version: *\([^+ ]*\).*/\1/p' pubspec.yaml)
+          mkdir unsigned
+          flutter build appbundle --release
+          bundle="unsigned/foggy-draw-$version-$(git rev-parse --short HEAD).aab"
+          cp build/app/outputs/bundle/release/app-release.aab "$bundle"
+          # Gradle signs it with the debug key, and Bazaar wants no signature.
+          zip -q -d "$bundle" 'META-INF/*'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bundle-without-bin
+          path: unsigned/*.aab
+          if-no-files-found: error
+          retention-days: 1
+
+  bundle-signer:
+    name: Build Bazaar's signing tool
+    needs: check-key
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: cafebazaar/bundle-signer
+          ref: 7a7b6f12a7d12a3994f7ff5e30a7ebe04ac464c2 # 0.1.14
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: mvn -q -B clean package -DskipTests
+      - run: mv target/bundlesigner-0.1.14.jar bundlesigner.jar
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bundle-signer
+          path: bundlesigner.jar
+          if-no-files-found: error
+          retention-days: 1
+
+  sign:
+    name: Sign
+    needs: [build, build-bundle, bundle-signer]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      # The script comes from the branch the workflow runs on, not from "ref".
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: not-signed-for-store
+          path: unsigned
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: bundle-without-bin
+          path: unsigned
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: bundle-signer
+          path: signer
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Sign and verify
+        run: tool/sign_apk.sh sign unsigned signed
+        env:
+          BUNDLE_SIGNER: signer/bundlesigner.jar
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed-bundle
+          path: |
+            signed/*.aab
+            signed/*.bin
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed-apk-arm64
+          path: signed/*-arm64.apk
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed-apk-all-phones
+          path: signed/*-all-phones.apk
+          if-no-files-found: error
+          retention-days: 30
