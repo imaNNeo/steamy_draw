@@ -323,4 +323,9 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('the picture gets its room in half a screen', (tester) async {
+    await open(tester, size: const Size(360, 380));
+    expect(tester.getSize(find.byType(Image)).shortestSide, greaterThan(150));
+  });
 }

@@ -184,7 +184,11 @@ class _ResultPageState extends State<ResultPage> {
         ),
       ),
     );
-    return constraints.maxWidth <= constraints.maxHeight
+    // The buttons only go beside the picture where that leaves it room.
+    final isUpright =
+        constraints.maxWidth <= constraints.maxHeight ||
+        constraints.maxWidth < 520;
+    return isUpright
         ? Column(
             children: [
               Expanded(child: preview),
