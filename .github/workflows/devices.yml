@@ -1,11 +1,11 @@
 name: Devices
 
 # Walks through the app on Android emulators and iOS simulators and keeps
-# pictures of every page. Start it by hand, or by changing this file.
+# pictures of every page. Start it by hand, or by changing this file or the tour.
 on:
   workflow_dispatch:
   push:
-    paths: [.github/workflows/devices.yml]
+    paths: [.github/workflows/devices.yml, integration_test/**]
 
 permissions:
   contents: read
