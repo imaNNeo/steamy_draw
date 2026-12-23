@@ -12,8 +12,6 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  flutter_web_plugins:
-    sdk: flutter
   cached_network_image: ^4.1.2
   dio: ^5.11.1
   image_picker: ^1.2.4
@@ -23,7 +21,6 @@ dependencies:
   image: ^4.13.1
   gal: ^3.0.2
   share_plus: ^13.3.1
-  web: ^1.1.1
 
 dev_dependencies:
   flutter_test:

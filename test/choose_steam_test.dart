@@ -92,7 +92,12 @@ void main() {
   }
 
   Future<void> choose(WidgetTester tester, String slug) async {
-    await tester.tap(find.byKey(ValueKey(slug)));
+    final tile = find.byKey(ValueKey(slug)), strip = find.byType(SteamStrip);
+    await tester.drag(strip, const Offset(1000, 0));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.dragUntilVisible(tile, strip, const Offset(-60, 0));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(tile);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
   }

@@ -7,7 +7,7 @@ class AppTexts {
   static const String start = 'شروع';
 
   static const String choosePhotoTitle = 'روی کدام عکس؟';
-  static const String chooseSteamTitle = 'با کدام بخار؟';
+  static const String chooseSteamTitle = 'بخار یا برف؟';
   static const String next = 'بعدی';
   static const String previous = 'قبلی';
   static const String letsGo = 'بزن بریم';
@@ -31,6 +31,7 @@ class AppTexts {
       'این بخار باز نشد. اینترنت را بررسی کنید و دوباره تلاش کنید.';
   static const String steamLoading = 'در حال باز شدن';
   static const String fog = 'غلظت بخار';
+  static const String snowDepth = 'عمق برف';
 
   static const String writeText = 'نوشتن متن';
   static const String textHint = 'یک اسم یا یک جمله بنویسید';

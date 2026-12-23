@@ -3,7 +3,7 @@ import 'dart:ui';
 
 import 'package:steamy_draw/editor/engine/drop.dart';
 
-/// A drop of melted snow on clean glass. Lengths are in screen pixels.
+/// A drop of melted snow on clean glass. Lengths are in pixels of the snow.
 class MeltDrop implements Bead {
   MeltDrop(this._head, this._full, {required this.wait, required this.heading});
 
@@ -57,10 +57,13 @@ class SnowWater {
 
   final Random _random;
 
-  /// How high the snow is at a place on the screen.
+  /// How high the snow is at a place.
   final double Function(Offset place) _heightAt;
   final Size _size;
   final double _wetness;
+
+  /// How many times the usual water there is.
+  double flow = 1;
 
   final List<MeltDrop> _drops = [];
 
@@ -93,7 +96,8 @@ class SnowWater {
         drop._isGoing = true;
       }
     }
-    if (_drops.length >= _most || _random.nextDouble() > 0.9 * _wetness) {
+    if (_drops.length >= _most ||
+        _random.nextDouble() > 0.9 * _wetness * flow) {
       return;
     }
     // Around the line, where it will be known later what is left of the snow.
@@ -107,11 +111,11 @@ class SnowWater {
   /// The finger is lifted after it was at the places of [way]. Now and then a
   /// heavy drop gathers under the snow above them, and runs down.
   void drip(List<Offset> way) {
-    if (_wetness == 0 || way.isEmpty) return;
-    final count = (way.length / 7 * _wetness).ceil().clamp(1, 4);
+    if (_wetness * flow == 0 || way.isEmpty) return;
+    final count = (way.length / 7 * _wetness * flow).ceil().clamp(1, 7);
     for (var i = 0; i < count; i++) {
       final heavy = _drops.where((drop) => drop._full > 3.6 && !drop._isGoing);
-      if (heavy.length >= 7) return;
+      if (heavy.length >= 7 * max(1, flow * 0.6)) return;
       final place = way[_random.nextInt(way.length)];
       for (var y = place.dy; y > 0; y -= 4) {
         if (_heightAt(Offset(place.dx, y)) <= 0.1) continue;
@@ -156,7 +160,7 @@ class SnowWater {
     return false;
   }
 
-  /// Moves on by [seconds]. [lean] is where on the screen snow of height 1
+  /// Moves on by [seconds]. [lean] is where snow of height 1
   /// covers the glass at a place, seen from the eye.
   void move(double seconds, Offset Function(Offset place) lean) {
     for (final drop in _drops.toList()) {

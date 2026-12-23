@@ -212,7 +212,7 @@ class _Line {
 /// The outline of written words. Its middle is at the origin and its unit is
 /// the width of the finger.
 class TextShape {
-  TextShape._(this.text, this.path, this.stamp, List<List<Offset>> outlines)
+  TextShape._(this.text, this.path, this.stamp, this.outlines)
     : _outer = [
         for (final outline in outlines)
           if (_area(outline) > 0) outline,
@@ -258,6 +258,9 @@ class TextShape {
 
   /// A picture of [path] for the mask of what was wiped.
   final TextStamp stamp;
+
+  /// The border of [path] and of each hole in it.
+  final List<List<Offset>> outlines;
   final List<List<Offset>> _outer;
 
   /// How wide the finger should be, in photo pixels, for new text on an [area]

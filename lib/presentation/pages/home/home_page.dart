@@ -121,7 +121,9 @@ class _HomePageState extends State<HomePage>
     final load = ++_lastLoad;
     final old = _photo;
     SteamLook? look;
-    if (old == null || _isLandscape(old) != _isLandscape(photo)) {
+    if (old == null ||
+        _look?.snow != null ||
+        _isLandscape(old) != _isLandscape(photo)) {
       try {
         look = await _lookFor(photo);
       } catch (_) {
@@ -150,16 +152,15 @@ class _HomePageState extends State<HomePage>
 
   /// The chosen steam for [photo], or the first one if that can't be had.
   Future<SteamLook> _lookFor(ui.Image photo) async {
-    final landscape = _isLandscape(photo);
     final first = (await AppRepository().getAppData()).steams.first;
     if (_steam case final steam? when steam.slug != first.slug) {
       try {
-        return await SteamLook.load(steam, landscape: landscape);
+        return await SteamLook.load(steam, photo: photo);
       } catch (_) {
         _steam = null;
       }
     }
-    return SteamLook.load(first, landscape: landscape);
+    return SteamLook.load(first, photo: photo);
   }
 
   static bool _isLandscape(ui.Image photo) => photo.width >= photo.height;
@@ -174,7 +175,7 @@ class _HomePageState extends State<HomePage>
     // A later tap may win while this one is loading.
     bool isWanted() => _comingSteam == steam && _photo == photo;
     try {
-      final look = await SteamLook.load(steam, landscape: _isLandscape(photo));
+      final look = await SteamLook.load(steam, photo: photo);
       if (!mounted || !isWanted()) return look.dispose();
       _look?.dispose();
       setState(() {
@@ -413,7 +414,7 @@ class _HomePageState extends State<HomePage>
       children: [
         if (_previews case final previews?)
           SteamStrip(
-            steams: _appData?.steams ?? const [],
+            steams: _appData?.choices ?? const [],
             selected: _look?.slug,
             loading: _comingSteam?.slug,
             previews: previews,
@@ -421,7 +422,7 @@ class _HomePageState extends State<HomePage>
           ),
         const SizedBox(height: 16),
         LabelledSlider(
-          label: AppTexts.fog,
+          label: _look?.snow == null ? AppTexts.fog : AppTexts.snowDepth,
           value: _fog,
           onChanged: (value) => setState(() => _fog = value),
         ),

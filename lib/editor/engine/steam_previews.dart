@@ -4,9 +4,14 @@ import 'dart:ui' as ui;
 import 'package:flutter/painting.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:steamy_draw/data/entity/app_data_entity.dart';
+import 'package:steamy_draw/editor/engine/bead_painter.dart';
 import 'package:steamy_draw/editor/engine/glass_backdrop.dart';
+import 'package:steamy_draw/editor/engine/glass_mark.dart';
 import 'package:steamy_draw/editor/engine/glass_shaders.dart';
 import 'package:steamy_draw/editor/engine/steam_look.dart';
+import 'package:steamy_draw/snow/snow_layer.dart';
+import 'package:steamy_draw/snow/snow_look.dart';
+import 'package:steamy_draw/snow/snow_painter.dart';
 
 /// Small pictures of each steam over the user's own photo.
 ///
@@ -15,7 +20,7 @@ import 'package:steamy_draw/editor/engine/steam_look.dart';
 class SteamPreviews {
   SteamPreviews(ui.Image photo)
     : _photo = _middleOf(photo),
-      _landscape = photo.width >= photo.height;
+      _original = photo.clone();
 
   /// Side of a preview in pixels.
   static const _side = 176;
@@ -26,7 +31,9 @@ class SteamPreviews {
   static const _fog = 0.6;
 
   final ui.Image _photo;
-  final bool _landscape;
+
+  /// Its shape decides on the picture of the steam.
+  final ui.Image _original;
   final Map<String, Future<ui.Image?>> _previews = {};
   Future<void> _lastJob = Future.value();
   bool _disposed = false;
@@ -40,7 +47,7 @@ class SteamPreviews {
     try {
       final look = await SteamLook.load(
         steam,
-        landscape: _landscape,
+        photo: _original,
         textureSize: _side * 3,
       );
       // Queued only now, so that a slow download does not hold up the others.
@@ -60,6 +67,7 @@ class SteamPreviews {
       look.dispose();
       return null;
     }
+    if (look.snow case final snow?) return _drawSnow(snow);
     final backdrop = GlassBackdrop(
       photo: _photo,
       look: look,
@@ -78,6 +86,48 @@ class SteamPreviews {
     picture.dispose();
     backdrop.dispose();
     look.dispose();
+    return image;
+  }
+
+  /// Fresh snow would be a white tile, so a finger has been in this.
+  Future<ui.Image> _drawSnow(SnowLook look) async {
+    final snow = SnowLayer(
+      photo: _photo,
+      look: look,
+      thickness: 0.4,
+      side: 120,
+      random: Random(7),
+    );
+    final line = StrokeMark(
+      width: _side * 0.3,
+      start: const Offset(_side * 0.22, _side * 0.66),
+    );
+    for (var i = 1; i <= 12; i++) {
+      line.extendTo(
+        Offset(
+          _side * (0.22 + 0.56 * i / 12),
+          _side * (0.66 - 0.32 * i / 12 + 0.07 * sin(i / 12 * 2 * pi)),
+        ),
+      );
+    }
+    snow.repeat(line);
+    await snow.settled;
+    final recorder = ui.PictureRecorder();
+    final view = makeBeadView(_photo);
+    paintSnow(
+      Canvas(recorder),
+      snow,
+      photo: _photo,
+      beadView: () => view,
+      part: const Rect.fromLTWH(0, 0, _side + 0.0, _side + 0.0),
+      scale: 1,
+      forSaving: true,
+    );
+    final picture = recorder.endRecording();
+    final image = await picture.toImage(_side, _side);
+    picture.dispose();
+    view.dispose();
+    snow.dispose();
     return image;
   }
 
@@ -107,5 +157,6 @@ class SteamPreviews {
       preview.then((image) => image?.dispose());
     }
     _lastJob.whenComplete(_photo.dispose);
+    _original.dispose();
   }
 }

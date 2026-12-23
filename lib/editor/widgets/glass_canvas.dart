@@ -72,16 +72,16 @@ class _GlassCanvasState extends State<GlassCanvas>
   @override
   void initState() {
     super.initState();
-    widget.glass.addListener(_runWaterIfNeeded);
-    widget.glass.movement.addListener(_runWaterIfNeeded);
+    widget.glass.addListener(_moveOnIfNeeded);
+    widget.glass.movement.addListener(_moveOnIfNeeded);
     _lifecycle = AppLifecycleListener(onHide: _onHide);
   }
 
   @override
   void dispose() {
     _lifecycle.dispose();
-    widget.glass.removeListener(_runWaterIfNeeded);
-    widget.glass.movement.removeListener(_runWaterIfNeeded);
+    widget.glass.removeListener(_moveOnIfNeeded);
+    widget.glass.movement.removeListener(_moveOnIfNeeded);
     _ticker.dispose();
     _backToFit.dispose();
     _layers.dispose();
@@ -97,8 +97,8 @@ class _GlassCanvasState extends State<GlassCanvas>
     _layers.forgetPictures();
   }
 
-  void _runWaterIfNeeded() {
-    if (!_ticker.isActive && widget.glass.hasRunningDrops) {
+  void _moveOnIfNeeded() {
+    if (!_ticker.isActive && widget.glass.isMoving) {
       _lastTick = Duration.zero;
       _ticker.start();
     }
@@ -109,7 +109,7 @@ class _GlassCanvasState extends State<GlassCanvas>
     _lastTick = elapsed;
     // Long gaps (a backgrounded app) should not make the water jump.
     widget.glass.tick(seconds.clamp(0, 0.05));
-    if (!widget.glass.hasRunningDrops) {
+    if (!widget.glass.isMoving) {
       _ticker.stop();
     }
   }

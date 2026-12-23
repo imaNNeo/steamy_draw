@@ -2,7 +2,7 @@
 enum SnowKind {
   /// Dry and deep. It slumps softly and dusts away.
   powder(
-    name: 'پودری',
+    title: 'برف پودری',
     depth: 0.44,
     slope: 0.045,
     wall: 0.45,
@@ -21,7 +21,7 @@ enum SnowKind {
 
   /// Heavy and sticky. It piles up in lumps, which then slide down the glass.
   wet(
-    name: 'آبدار',
+    title: 'برف آبدار',
     depth: 0.5,
     slope: 0.13,
     wall: 0.22,
@@ -40,7 +40,7 @@ enum SnowKind {
 
   /// A thin hard crust. It is scraped off in splinters.
   icy(
-    name: 'یخ‌زده',
+    title: 'برف یخی',
     depth: 0.2,
     slope: 0.16,
     wall: 0.12,
@@ -58,7 +58,7 @@ enum SnowKind {
   );
 
   const SnowKind({
-    required this.name,
+    required this.title,
     required this.depth,
     required this.slope,
     required this.wall,
@@ -75,7 +75,8 @@ enum SnowKind {
     required this.ice,
   });
 
-  final String name;
+  /// In Persian, for the user.
+  final String title;
 
   /// How thick it lies at first, where 1 is the most there can be.
   final double depth;

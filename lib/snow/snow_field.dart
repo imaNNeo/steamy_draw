@@ -1,7 +1,9 @@
 import 'dart:math';
 import 'dart:typed_data';
+import 'dart:ui' show Offset;
 
 import 'package:steamy_draw/snow/snow_kind.dart';
+import 'package:steamy_draw/snow/snow_letters.dart';
 import 'package:steamy_draw/snow/snow_noise.dart';
 
 /// Snow as a field of heights, 0 (bare glass) to 1.
@@ -19,7 +21,7 @@ class SnowField {
   }) : heights = Float32List(width * height),
        pixels = Uint8List(width * height * 8),
        _depth = depth ?? _kind.depth {
-    _lieDown();
+    lieDown();
   }
 
   final int width, height;
@@ -74,6 +76,10 @@ class SnowField {
   late final Uint8List _changed = Uint8List(_across * _down);
   bool _hasChanged = false;
 
+  /// Which tiles are not as [_saved] any more.
+  late final Uint8List _unsaved = Uint8List(_across * _down);
+  SavedSnow? _saved;
+
   /// Which tiles lie in another light because of that.
   late final Uint8List _relit = Uint8List(_across * _down);
 
@@ -84,12 +90,16 @@ class SnowField {
 
   bool isResting = true;
 
-  void _lieDown() {
+  /// As if nobody had ever touched it.
+  void lieDown() {
     for (var y = 0; y < height; y++) {
       for (var x = 0; x < width; x++) {
         heights[y * width + x] = _untouched(x, y);
       }
     }
+    _restless.fillRange(0, _restless.length, 0);
+    isResting = true;
+    _unsaved.fillRange(0, _unsaved.length, 1);
     _paintAll();
   }
 
@@ -115,6 +125,7 @@ class SnowField {
     for (var i = 0; i < heights.length; i++) {
       heights[i] = min(1, heights[i] * share);
     }
+    _unsaved.fillRange(0, _unsaved.length, 1);
     _paintAll();
   }
 
@@ -243,6 +254,64 @@ class SnowField {
     return ring * direction * max(0.05, 1 + (lump - 0.5) * 2.2 * _kind.lumps);
   }
 
+  /// Presses shapes with these [outlines] in, as if drawn with a fingertip of
+  /// [radius].
+  void pressIn(List<List<Offset>> outlines, double radius) {
+    final wide = max(2, (radius * 0.4).round());
+    final around = wide * 2 + 2;
+    var left = width, top = height, right = 0, bottom = 0;
+    for (final point in outlines.expand((outline) => outline)) {
+      left = min(left, point.dx.floor() - around);
+      top = min(top, point.dy.floor() - around);
+      right = max(right, point.dx.ceil() + around);
+      bottom = max(bottom, point.dy.ceil() + around);
+    }
+    left = max(0, left);
+    top = max(0, top);
+    right = min(width, right);
+    bottom = min(height, bottom);
+    if (left >= right || top >= bottom) return;
+
+    final columns = right - left, rows = bottom - top;
+    final corner = Offset(left + 0.0, top + 0.0);
+    final pressed = fillOutlines(
+      [
+        for (final outline in outlines)
+          [for (final point in outline) point - corner],
+      ],
+      columns,
+      rows,
+    );
+    final wall = max(1, (radius * _kind.wall * 0.6).round());
+    final inner = evenedOut(pressed, columns, rows, wall);
+    final near = evenedOut(pressed, columns, rows, wide);
+    final most = _depth + 0.16 + _depth * 0.55;
+    var n = 0;
+    for (var row = top; row < bottom; row++) {
+      for (var column = left; column < right; column++, n++) {
+        if (near[n] <= 0) continue;
+        final i = row * width + column;
+        final lump = _roughness(column, row);
+        if (pressed[n] > 0.5 + (lump - 0.5) * 0.3 * _kind.lumps) {
+          final up = ((1 - inner[n]) * 2).clamp(0.0, 1.0);
+          final grain = _noise(_grains, column, row);
+          final trace = _kind.left * max(0.0, grain * 2.2 - 1.25);
+          heights[i] = min(heights[i], max(up * up * 0.9, trace));
+        } else {
+          final space = max(0.0, 1 - heights[i] / most);
+          final piled =
+              near[n] *
+              _depth *
+              1.6 *
+              _kind.heaped *
+              max(0.05, 1 + (lump - 0.5) * 2.2 * _kind.lumps);
+          heights[i] = min(1, heights[i] + piled * space * _hold(heights[i]));
+        }
+      }
+    }
+    _stir(left, top, right, bottom);
+  }
+
   /// Puts a little heap of snow down, or takes some away with a [size] below 0.
   void heap(double x, double y, double radius, double size) {
     final left = max(0, (x - radius).floor());
@@ -268,6 +337,7 @@ class SnowField {
       for (var x = left ~/ _tile; x <= (right - 1) ~/ _tile; x++) {
         _restless[y * _across + x] = 24;
         _changed[y * _across + x] = 1;
+        _unsaved[y * _across + x] = 1;
       }
     }
     isResting = false;
@@ -292,6 +362,7 @@ class SnowField {
         _restless[tile]--;
         _changed[tile] = 1;
         _hasChanged = true;
+        _markUnsaved(row, column);
       }
     }
   }
@@ -540,21 +611,78 @@ class SnowField {
     _hasChanged = true;
   }
 
-  /// All there is to bring this snow back with [restore].
-  Uint16List save() {
-    final saved = Uint16List(heights.length);
-    for (var i = 0; i < saved.length; i++) {
-      saved[i] = (heights[i] * 65535 + 0.5).toInt();
+  /// Snow that slides may leave its tile.
+  void _markUnsaved(int row, int column) {
+    for (var y = max(0, row - 1); y <= min(_down - 1, row + 1); y++) {
+      for (var x = max(0, column - 1); x <= min(_across - 1, column + 1); x++) {
+        _unsaved[y * _across + x] = 1;
+      }
     }
+  }
+
+  /// All there is to bring this snow back with [restore].
+  SavedSnow save() {
+    final before = _saved;
+    final saved = SavedSnow._(_depth, [
+      for (var tile = 0; tile < _unsaved.length; tile++)
+        before != null && _unsaved[tile] == 0
+            ? before._tiles[tile]
+            : _saveTile(tile),
+    ]);
+    _unsaved.fillRange(0, _unsaved.length, 0);
+    return _saved = saved;
+  }
+
+  Uint16List _saveTile(int tile) {
+    final saved = Uint16List(_tile * _tile);
+    _forCellsOf(
+      tile,
+      (cell, i) => saved[i] = (heights[cell] * 65535 + 0.5).toInt(),
+    );
     return saved;
   }
 
-  void restore(Uint16List saved) {
-    for (var i = 0; i < saved.length; i++) {
-      heights[i] = saved[i] / 65535;
+  void _forCellsOf(int tile, void Function(int cell, int i) visit) {
+    final left = tile % _across * _tile, top = tile ~/ _across * _tile;
+    final right = min(width, left + _tile), bottom = min(height, top + _tile);
+    for (var y = top; y < bottom; y++) {
+      var i = (y - top) * _tile;
+      for (var x = left; x < right; x++) {
+        visit(y * width + x, i++);
+      }
+    }
+  }
+
+  void restore(SavedSnow saved) {
+    final before = _saved;
+    final share = _depth / saved._depth;
+    for (var tile = 0; tile < _unsaved.length; tile++) {
+      final isSame =
+          before != null &&
+          _unsaved[tile] == 0 &&
+          before._depth == saved._depth &&
+          identical(before._tiles[tile], saved._tiles[tile]);
+      if (isSame) continue;
+      final values = saved._tiles[tile];
+      _forCellsOf(
+        tile,
+        (cell, i) => heights[cell] = min(1, values[i] / 65535 * share),
+      );
+      _changed[tile] = 1;
+      _hasChanged = true;
     }
     _restless.fillRange(0, _restless.length, 0);
     isResting = true;
-    _paintAll();
+    _saved = saved;
+    _unsaved.fillRange(0, _unsaved.length, share == 1 ? 0 : 1);
   }
+}
+
+/// How snow lay at one moment. Two of them share all tiles that are the same,
+/// so that a long drawing takes little memory.
+class SavedSnow {
+  SavedSnow._(this._depth, this._tiles);
+
+  final double _depth;
+  final List<Uint16List> _tiles;
 }

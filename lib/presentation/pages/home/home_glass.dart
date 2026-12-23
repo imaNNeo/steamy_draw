@@ -103,7 +103,7 @@ class _HomeGlassState extends State<HomeGlass>
     final glass = _glass;
     setState(() {
       if (glass == null) {
-        _glass = GlassController(photo: small)
+        _glass = GlassController(photo: small, isTouched: false)
           ..look = look.clone()
           ..fog = widget.fog;
       } else {
